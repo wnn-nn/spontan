@@ -4,6 +4,7 @@ import '../core/constants/app_colors.dart';
 import '../models/event_model.dart';
 import '../models/kebutuhan_model.dart';
 import '../repositories/kebutuhan_repository.dart';
+import 'edit_kebutuhan_screen.dart';
 import 'form_kebutuhan_screen.dart';
 
 /// Layar daftar kebutuhan sponsorship untuk satu event tertentu.
@@ -63,27 +64,106 @@ class _DaftarKebutuhanScreenState extends State<DaftarKebutuhanScreen> {
       setState(() {
         _kebutuhanList.insert(0, result);
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Row(
-            children: [
-              const Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  'Kebutuhan "${result.deskripsi}" berhasil ditambahkan!',
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-          backgroundColor: AppColors.success,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        ),
+      _showFeedbackSnackBar(
+        'Kebutuhan "${result.deskripsi}" berhasil ditambahkan!',
+        AppColors.success,
       );
     }
+  }
+
+  Future<void> _navigateToEdit(KebutuhanModel item) async {
+    final result = await Navigator.push<KebutuhanModel>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => EditKebutuhanScreen(
+          event: widget.event,
+          kebutuhan: item,
+        ),
+      ),
+    );
+
+    if (result != null && mounted) {
+      setState(() {
+        final index = _kebutuhanList.indexWhere((k) => k.id == result.id);
+        if (index != -1) {
+          _kebutuhanList[index] = result;
+        }
+      });
+      _showFeedbackSnackBar(
+        'Kebutuhan "${result.deskripsi}" berhasil diperbarui!',
+        AppColors.success,
+      );
+    }
+  }
+
+  Future<void> _confirmDelete(KebutuhanModel item) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: const Text(
+          'Hapus Kebutuhan?',
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
+        ),
+        content: Text(
+          'Yakin ingin menghapus kebutuhan "${item.deskripsi}"? '
+          'Skor kecocokan sponsor akan dihitung ulang.',
+          style: const TextStyle(fontSize: 13.5, height: 1.45),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.error,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    await _repository.delete(item.id);
+    if (!mounted) return;
+    setState(() {
+      _kebutuhanList.removeWhere((k) => k.id == item.id);
+    });
+    _showFeedbackSnackBar(
+      'Kebutuhan "${item.deskripsi}" berhasil dihapus.',
+      AppColors.textPrimary,
+    );
+  }
+
+  void _showFeedbackSnackBar(String message, Color backgroundColor) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            const Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                message,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+        backgroundColor: backgroundColor,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    );
   }
 
   // ── Build ───────────────────────────────────────────────────────────────────
@@ -360,7 +440,7 @@ class _DaftarKebutuhanScreenState extends State<DaftarKebutuhanScreen> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                // Nilai estimasi
+                // Nilai estimasi & tombol aksi Edit / Hapus
                 Row(
                   children: [
                     const Icon(
@@ -369,14 +449,41 @@ class _DaftarKebutuhanScreenState extends State<DaftarKebutuhanScreen> {
                       color: AppColors.textSecondary,
                     ),
                     const SizedBox(width: 4),
-                    Text(
-                      item.satuanKeterangan ??
-                          'Rp ${_formatRupiah(item.nilai.toInt())}',
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w500,
-                        color: AppColors.textSecondary,
+                    Expanded(
+                      child: Text(
+                        item.satuanKeterangan ??
+                            'Rp ${_formatRupiah(item.nilai.toInt())}',
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w500,
+                          color: AppColors.textSecondary,
+                        ),
                       ),
+                    ),
+                    IconButton(
+                      tooltip: 'Edit kebutuhan',
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                      icon: const Icon(
+                        Icons.edit_outlined,
+                        size: 18,
+                        color: AppColors.primary,
+                      ),
+                      onPressed: () => _navigateToEdit(item),
+                    ),
+                    const SizedBox(width: 4),
+                    IconButton(
+                      tooltip: 'Hapus kebutuhan',
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                      icon: const Icon(
+                        Icons.delete_outline_rounded,
+                        size: 18,
+                        color: AppColors.error,
+                      ),
+                      onPressed: () => _confirmDelete(item),
                     ),
                   ],
                 ),

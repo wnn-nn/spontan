@@ -5,9 +5,14 @@ import '../../models/user_model.dart';
 class AuthStorage {
   static const String _keyToken = 'spontan_auth_token';
   static const String _keyUser = 'spontan_auth_user';
+  static String? _cachedToken;
+
+  /// Token autentikasi yang tersimpan di memori setelah [getToken] / [saveToken].
+  static String? get cachedToken => _cachedToken;
 
   // Simpan Token
   static Future<void> saveToken(String token) async {
+    _cachedToken = token;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_keyToken, token);
   }
@@ -15,7 +20,8 @@ class AuthStorage {
   // Ambil Token
   static Future<String?> getToken() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getString(_keyToken);
+    _cachedToken = prefs.getString(_keyToken);
+    return _cachedToken;
   }
 
   // Simpan Data Pengguna
@@ -39,6 +45,7 @@ class AuthStorage {
 
   // Hapus Sesi (Logout)
   static Future<void> clear() async {
+    _cachedToken = null;
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_keyToken);
     await prefs.remove(_keyUser);

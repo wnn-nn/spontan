@@ -3,9 +3,11 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:http/http.dart' as http;
 import '../constants/api_constants.dart';
-import '../../models/user_model.dart';
-import '../../models/reference_data_model.dart';
 import '../../models/event_model.dart';
+import '../../models/kebutuhan_model.dart';
+import '../../models/proposal_model.dart';
+import '../../models/reference_data_model.dart';
+import '../../models/user_model.dart';
 import 'auth_storage.dart';
 
 class ApiService {
@@ -18,12 +20,89 @@ class ApiService {
       'Accept': 'application/json',
     };
     if (withAuth) {
-      final token = await AuthStorage.getToken();
-      if (token != null && token.isNotEmpty) {
-        headers['Authorization'] = 'Bearer $token';
+      try {
+        final token = await AuthStorage.getToken();
+        if (token != null && token.isNotEmpty) {
+          headers['Authorization'] = 'Bearer $token';
+        }
+      } catch (_) {
+        // Abaikan jika SharedPreferences belum diinisialisasi di lingkungan test
       }
     }
     return headers;
+  }
+
+  /// Helper terpadu untuk request REST API Modul 2 (mengurangi duplikasi error handling).
+  static Future<dynamic> _sendModul2Request({
+    required String method,
+    required String urlString,
+    Map<String, dynamic>? body,
+    http.Client? client,
+  }) async {
+    final httpClient = client ?? http.Client();
+    final shouldCloseClient = client == null;
+    try {
+      final url = Uri.parse(urlString);
+      final headers = await _getHeaders(withAuth: true);
+      final encodedBody = body != null ? jsonEncode(body) : null;
+
+      late http.Response response;
+      switch (method) {
+        case 'GET':
+          response = await httpClient.get(url, headers: headers).timeout(_timeout);
+          break;
+        case 'POST':
+          response = await httpClient
+              .post(url, headers: headers, body: encodedBody)
+              .timeout(_timeout);
+          break;
+        case 'PUT':
+          response = await httpClient
+              .put(url, headers: headers, body: encodedBody)
+              .timeout(_timeout);
+          break;
+        case 'PATCH':
+          response = await httpClient
+              .patch(url, headers: headers, body: encodedBody)
+              .timeout(_timeout);
+          break;
+        case 'DELETE':
+          response =
+              await httpClient.delete(url, headers: headers).timeout(_timeout);
+          break;
+        default:
+          throw UnsupportedError('HTTP method $method tidak didukung.');
+      }
+
+      if (response.statusCode == 401) {
+        throw Exception('Sesi login telah berakhir. Silakan login kembali.');
+      }
+
+      final decoded = response.body.isNotEmpty
+          ? jsonDecode(response.body) as Map<String, dynamic>
+          : <String, dynamic>{};
+
+      if (response.statusCode >= 200 &&
+          response.statusCode < 300 &&
+          decoded['success'] != false) {
+        return decoded['data'];
+      }
+      throw Exception(decoded['message'] ?? 'Permintaan ke server gagal.');
+    } on SocketException {
+      throw Exception(
+        'Server backend tidak dapat dihubungi (${ApiConstants.baseUrl}).',
+      );
+    } on TimeoutException {
+      throw Exception(
+        'Koneksi timeout ke server backend (${ApiConstants.baseUrl}).',
+      );
+    } catch (e) {
+      throw Exception(e.toString().replaceAll('Exception: ', ''));
+    } finally {
+      if (shouldCloseClient) {
+        httpClient.close();
+      }
+    }
   }
 
   // 1. Auth: Register
@@ -257,5 +336,146 @@ class ApiService {
     } catch (e) {
       throw Exception(e.toString().replaceAll('Exception: ', ''));
     }
+  }
+
+  // 7. Modul 2 - Kebutuhan Sponsorship: GET /api/kebutuhan?id_event=...
+  static Future<List<KebutuhanModel>> getKebutuhanByEvent(
+    String eventId, {
+    http.Client? client,
+  }) async {
+    final data = await _sendModul2Request(
+      method: 'GET',
+      urlString: '${ApiConstants.kebutuhan}?id_event=$eventId',
+      client: client,
+    );
+    if (data is List) {
+      return data
+          .map((item) => KebutuhanModel.fromJson(item as Map<String, dynamic>))
+          .toList();
+    }
+    return [];
+  }
+
+  // 8. Modul 2 - Kebutuhan Sponsorship: POST /api/kebutuhan
+  static Future<KebutuhanModel> createKebutuhan(
+    KebutuhanModel kebutuhan, {
+    http.Client? client,
+  }) async {
+    final data = await _sendModul2Request(
+      method: 'POST',
+      urlString: ApiConstants.kebutuhan,
+      body: kebutuhan.toJson(),
+      client: client,
+    );
+    return KebutuhanModel.fromJson(data as Map<String, dynamic>);
+  }
+
+  // 9. Modul 2 - Kebutuhan Sponsorship: PUT /api/kebutuhan/:id
+  static Future<KebutuhanModel> updateKebutuhan(
+    KebutuhanModel kebutuhan, {
+    http.Client? client,
+  }) async {
+    final data = await _sendModul2Request(
+      method: 'PUT',
+      urlString: '${ApiConstants.kebutuhan}/${kebutuhan.id}',
+      body: kebutuhan.toJson(),
+      client: client,
+    );
+    return KebutuhanModel.fromJson(data as Map<String, dynamic>);
+  }
+
+  // 10. Modul 2 - Kebutuhan Sponsorship: DELETE /api/kebutuhan/:id
+  static Future<void> deleteKebutuhan(
+    String id, {
+    http.Client? client,
+  }) async {
+    await _sendModul2Request(
+      method: 'DELETE',
+      urlString: '${ApiConstants.kebutuhan}/$id',
+      client: client,
+    );
+  }
+
+  // 11. Modul 2 - Proposals: GET /api/proposals
+  static Future<List<ProposalModel>> getProposals({http.Client? client}) async {
+    final data = await _sendModul2Request(
+      method: 'GET',
+      urlString: ApiConstants.proposals,
+      client: client,
+    );
+    if (data is List) {
+      return data
+          .map((item) => ProposalModel.fromJson(item as Map<String, dynamic>))
+          .toList();
+    }
+    return [];
+  }
+
+  // 12. Modul 2 - Proposals: POST /api/proposals
+  static Future<ProposalModel> createProposal(
+    ProposalModel proposal, {
+    http.Client? client,
+  }) async {
+    final data = await _sendModul2Request(
+      method: 'POST',
+      urlString: ApiConstants.proposals,
+      body: proposal.toJson(),
+      client: client,
+    );
+    return ProposalModel.fromJson(data as Map<String, dynamic>);
+  }
+
+  // 13. Modul 2 - Proposals: PUT /api/proposals/:id
+  static Future<ProposalModel> updateProposal(
+    ProposalModel proposal, {
+    http.Client? client,
+  }) async {
+    final data = await _sendModul2Request(
+      method: 'PUT',
+      urlString: '${ApiConstants.proposals}/${proposal.id}',
+      body: proposal.toJson(),
+      client: client,
+    );
+    return ProposalModel.fromJson(data as Map<String, dynamic>);
+  }
+
+  // 14. Modul 2 - Proposals: PATCH /api/proposals/:id/submit
+  static Future<ProposalModel> submitProposal(
+    String id, {
+    http.Client? client,
+  }) async {
+    final data = await _sendModul2Request(
+      method: 'PATCH',
+      urlString: '${ApiConstants.proposals}/$id/submit',
+      client: client,
+    );
+    return ProposalModel.fromJson(data as Map<String, dynamic>);
+  }
+
+  // 15. Modul 2 & 3 - Proposals: PATCH /api/proposals/:id/cancel
+  static Future<ProposalModel> cancelProposal(
+    String id,
+    String alasanPembatalan, {
+    http.Client? client,
+  }) async {
+    final data = await _sendModul2Request(
+      method: 'PATCH',
+      urlString: '${ApiConstants.proposals}/$id/cancel',
+      body: {'alasan_pembatalan': alasanPembatalan},
+      client: client,
+    );
+    return ProposalModel.fromJson(data as Map<String, dynamic>);
+  }
+
+  // 16. Modul 2 - Proposals: DELETE /api/proposals/:id
+  static Future<void> deleteProposal(
+    String id, {
+    http.Client? client,
+  }) async {
+    await _sendModul2Request(
+      method: 'DELETE',
+      urlString: '${ApiConstants.proposals}/$id',
+      client: client,
+    );
   }
 }

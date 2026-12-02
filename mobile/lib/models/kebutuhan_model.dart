@@ -1,4 +1,4 @@
-﻿import 'app_constants.dart';
+import 'app_constants.dart';
 
 class KebutuhanModel {
   final String id;
@@ -20,16 +20,17 @@ class KebutuhanModel {
   });
 
   factory KebutuhanModel.fromJson(Map<String, dynamic> json) {
+    final rawNilai = json['nilai_estimasi'] ?? json['nilai'];
     return KebutuhanModel(
       id: json['id_kebutuhan']?.toString() ?? '',
-      eventId: json['event_id']?.toString() ?? '',
-      jenis: json['jenis_kebutuhan'] ?? AppConstants.jenisKebutuhanDana,
-      deskripsi: json['deskripsi'] ?? '',
-      nilai: (json['nilai_estimasi'] is num)
-          ? (json['nilai_estimasi'] as num).toDouble()
-          : double.tryParse(json['nilai_estimasi']?.toString() ?? '0') ?? 0.0,
-      satuanKeterangan: json['satuan_keterangan'],
-      status: json['status'] ?? AppConstants.statusKebutuhanTerbuka,
+      eventId: (json['event_id'] ?? json['id_event'])?.toString() ?? '',
+      jenis: json['jenis_kebutuhan']?.toString() ?? AppConstants.jenisKebutuhanDana,
+      deskripsi: json['deskripsi']?.toString() ?? '',
+      nilai: (rawNilai is num)
+          ? rawNilai.toDouble()
+          : double.tryParse(rawNilai?.toString() ?? '0') ?? 0.0,
+      satuanKeterangan: json['satuan_keterangan']?.toString(),
+      status: json['status']?.toString() ?? AppConstants.statusKebutuhanTerbuka,
     );
   }
 

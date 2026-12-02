@@ -4,8 +4,8 @@
 /// [login], [register], [main], [eventList], [eventDetail],
 /// [createEvent], [editEvent].
 ///
-/// Modul 2 — halaman kebutuhan sponsorship:
-/// [kebutuhan], [kebutuhanTambah].
+/// Modul 2 — halaman kebutuhan sponsorship & proposal:
+/// [kebutuhan], [kebutuhanTambah], [kebutuhanEdit], [proposalForm].
 ///
 /// Catatan: Navigasi antar-screen saat ini menggunakan [Navigator.push]
 /// dengan [MaterialPageRoute]. Konstanta di class ini digunakan bersama
@@ -56,6 +56,19 @@ class AppRoutes {
   /// Navigator.pushNamed(context, AppRoutes.kebutuhanTambah, arguments: event);
   /// ```
   static const String kebutuhanTambah = '/kebutuhan/tambah';
+
+  /// Halaman form edit kebutuhan sponsorship.
+  ///
+  /// Argumen navigasi yang diharapkan: `Map<String, dynamic>` dengan key
+  /// `'event'` ([EventModel]) dan `'kebutuhan'` ([KebutuhanModel]).
+  static const String kebutuhanEdit = '/kebutuhan/edit';
+
+  /// Halaman form pembuatan/edit draft & pengiriman proposal (FR-M2-01, FR-M2-03, FR-M2-04).
+  ///
+  /// Argumen navigasi opsional: `Map<String, dynamic>` dengan key
+  /// `'event'` ([EventModel]?), `'sponsor'` ([SponsorModel]?),
+  /// dan `'existingDraft'` ([ProposalModel]?).
+  static const String proposalForm = '/proposals/form';
 
   // ── Modul 3 — Matching, Rekomendasi & Tracking ─────────────────────────────
 

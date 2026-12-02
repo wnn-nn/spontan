@@ -7,10 +7,14 @@ import '../models/event_model.dart';
 import '../models/kebutuhan_model.dart';
 import '../models/proposal_model.dart';
 import '../models/sponsor_model.dart';
+import '../repositories/kebutuhan_repository.dart';
 import '../repositories/proposal_repository.dart';
 import '../repositories/sponsor_repository.dart';
+import 'daftar_kebutuhan_screen.dart';
 import 'edit_event_screen.dart';
+import 'edit_kebutuhan_screen.dart';
 import 'form_kebutuhan_screen.dart';
+import 'form_proposal_screen.dart';
 import 'proposal_detail_screen.dart';
 import 'sponsor_detail_screen.dart';
 
@@ -64,36 +68,52 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
   @override
   void initState() {
     super.initState();
-    _kebutuhanList = [
-      KebutuhanModel(
-        id: 'KB-001',
-        eventId: widget.event?.idEvent.toString() ?? '1',
-        jenis: 'Dana',
-        deskripsi: 'Dana Operasional Pembicara',
-        nilai: 5000000,
-        satuanKeterangan: 'Rp 5.000.000',
-        status: 'Terbuka',
-      ),
-      KebutuhanModel(
-        id: 'KB-002',
-        eventId: widget.event?.idEvent.toString() ?? '1',
-        jenis: 'Barang',
-        deskripsi: 'Konsumsi 500 Snack Box',
-        nilai: 7500000,
-        satuanKeterangan: '500 Paket',
-        status: 'Terbuka',
-      ),
-      KebutuhanModel(
-        id: 'KB-003',
-        eventId: widget.event?.idEvent.toString() ?? '1',
-        jenis: 'Media Partner',
-        deskripsi: 'Publikasi Media Sosial',
-        nilai: 0,
-        satuanKeterangan: '10 Akun Kampus',
-        status: 'Terpenuhi',
-      ),
-    ];
+    _kebutuhanList = [];
+    _loadKebutuhanData();
     _loadModul3Data();
+  }
+
+  Future<void> _loadKebutuhanData() async {
+    final repo = KebutuhanRepository();
+    final eventId = _effectiveEvent.idEvent.toString();
+
+    if (widget.event == null || widget.event!.idEvent == 1) {
+      await repo.seedDemoIfNeeded(eventId, [
+        KebutuhanModel(
+          id: 'KB-001',
+          eventId: eventId,
+          jenis: 'Dana',
+          deskripsi: 'Dana Operasional Pembicara',
+          nilai: 5000000,
+          satuanKeterangan: 'Rp 5.000.000',
+          status: AppConstants.statusKebutuhanTerbuka,
+        ),
+        KebutuhanModel(
+          id: 'KB-002',
+          eventId: eventId,
+          jenis: 'Barang',
+          deskripsi: 'Konsumsi 500 Snack Box',
+          nilai: 7500000,
+          satuanKeterangan: '500 Paket',
+          status: AppConstants.statusKebutuhanTerbuka,
+        ),
+        KebutuhanModel(
+          id: 'KB-003',
+          eventId: eventId,
+          jenis: 'Media Partner',
+          deskripsi: 'Publikasi Media Sosial',
+          nilai: 0,
+          satuanKeterangan: '10 Akun Kampus',
+          status: AppConstants.statusKebutuhanTerpenuhi,
+        ),
+      ]);
+    }
+
+    final items = await repo.getByEvent(eventId);
+    if (!mounted) return;
+    setState(() {
+      _kebutuhanList = items;
+    });
   }
 
   Future<void> _loadModul3Data() async {
@@ -118,52 +138,117 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
   }
 
   Future<void> _navigateToAddKebutuhan() async {
-    // Gunakan EventModel dari backend jika tersedia.
-    // Jika null (data preset lokal), buat EventModel sintetis dari
-    // data string yang ada agar FormKebutuhanScreen menerima argumen valid.
-    final eventForForm = widget.event ??
-        EventModel(
-          idEvent: 0,
-          idPembuat: 0,
-          judul: widget.initialJudul ?? 'Event',
-          deskripsi: '',
-          tanggalMulai: widget.initialTanggal ?? '',
-          tanggalSelesai: '',
-          lokasi: widget.initialLokasi ?? '',
-          kategori: widget.initialKategori ?? '',
-          estimasiPeserta: 0,
-          status: 'draft',
-          targetAudiences: const [],
-        );
-
     final result = await Navigator.push<KebutuhanModel>(
       context,
       MaterialPageRoute(
-        builder: (context) => FormKebutuhanScreen(event: eventForForm),
+        builder: (context) => FormKebutuhanScreen(event: _effectiveEvent),
       ),
     );
 
     if (result != null && mounted) {
-      setState(() {
-        _kebutuhanList.insert(0, result);
-      });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Row(
-            children: [
-              const Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text('Kebutuhan "${result.deskripsi}" berhasil ditambahkan!'),
-              ),
-            ],
-          ),
-          backgroundColor: AppColors.success,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        ),
+      await _loadKebutuhanData();
+      if (!mounted) return;
+      _showKebutuhanSnackBar(
+        'Kebutuhan "${result.deskripsi}" ditambahkan & skor sponsor diperbarui.',
+        AppColors.success,
       );
     }
+  }
+
+  Future<void> _navigateToEditKebutuhan(KebutuhanModel item) async {
+    final result = await Navigator.push<KebutuhanModel>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => EditKebutuhanScreen(
+          event: _effectiveEvent,
+          kebutuhan: item,
+        ),
+      ),
+    );
+
+    if (result != null && mounted) {
+      await _loadKebutuhanData();
+      if (!mounted) return;
+      _showKebutuhanSnackBar(
+        'Kebutuhan "${result.deskripsi}" diperbarui & skor sponsor dihitung ulang.',
+        AppColors.success,
+      );
+    }
+  }
+
+  Future<void> _confirmDeleteKebutuhan(KebutuhanModel item) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: const Text(
+          'Hapus Kebutuhan?',
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
+        ),
+        content: Text(
+          'Yakin ingin menghapus kebutuhan "${item.deskripsi}"? '
+          'Skor rekomendasi sponsor akan dihitung ulang.',
+          style: const TextStyle(fontSize: 13.5, height: 1.45),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.error,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    await KebutuhanRepository().delete(item.id);
+    if (!mounted) return;
+    await _loadKebutuhanData();
+    if (!mounted) return;
+    _showKebutuhanSnackBar(
+      'Kebutuhan "${item.deskripsi}" dihapus & skor sponsor dihitung ulang.',
+      AppColors.textPrimary,
+    );
+  }
+
+  Future<void> _navigateToDaftarKebutuhan() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => DaftarKebutuhanScreen(event: _effectiveEvent),
+      ),
+    );
+    if (mounted) {
+      await _loadKebutuhanData();
+    }
+  }
+
+  void _showKebutuhanSnackBar(String message, Color backgroundColor) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            const Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
+            const SizedBox(width: 10),
+            Expanded(child: Text(message)),
+          ],
+        ),
+        backgroundColor: backgroundColor,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    );
   }
 
   @override
@@ -735,10 +820,29 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text(
-                  'Kebutuhan Sponsorship (Modul 2)',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                const Expanded(
+                  child: Text(
+                    'Kebutuhan Sponsorship (Modul 2)',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                  ),
                 ),
+                TextButton(
+                  onPressed: _navigateToDaftarKebutuhan,
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: const Size(0, 28),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: const Text(
+                    'Kelola',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
@@ -757,17 +861,29 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
               ],
             ),
             const SizedBox(height: 14),
-            ..._kebutuhanList.map(
-              (item) => Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: _buildNeedItem(
-                  item.deskripsi,
-                  item.jenis,
-                  item.satuanKeterangan ?? 'Estimasi: Rp ${item.nilai.toInt()}',
-                  item.status,
+            if (_kebutuhanList.isEmpty)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(16),
+                margin: const EdgeInsets.only(bottom: 10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: const Text(
+                  'Belum ada kebutuhan sponsorship untuk event ini.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
+                ),
+              )
+            else
+              ..._kebutuhanList.map(
+                (item) => Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: _buildNeedItem(item),
                 ),
               ),
-            ),
             const SizedBox(height: 8),
 
             // Tombol Buka Layar Tambah Kebutuhan Event
@@ -1054,39 +1170,77 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                       ],
                     ),
                     const SizedBox(height: 10),
-                    // Tombol Detail Profil Sponsor
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton(
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          side: const BorderSide(color: Color(0xFF2563EB)),
-                        ),
-                        onPressed: () async {
-                          await Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) => SponsorDetailScreen(
-                                sponsor: sponsor,
-                                score: rec,
-                                event: _effectiveEvent,
+                    // Tombol Detail Profil Sponsor & Ajukan Proposal
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              side: const BorderSide(color: Color(0xFF2563EB)),
+                            ),
+                            onPressed: () async {
+                              await Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (context) => SponsorDetailScreen(
+                                    sponsor: sponsor,
+                                    score: rec,
+                                    event: _effectiveEvent,
+                                  ),
+                                ),
+                              );
+                              _loadModul3Data();
+                            },
+                            child: const Text(
+                              'Profil Sponsor',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF2563EB),
                               ),
                             ),
-                          );
-                          _loadModul3Data();
-                        },
-                        child: const Text(
-                          'Lihat Analisis & Profil Sponsor',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF2563EB),
                           ),
                         ),
-                      ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF2563EB),
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                            onPressed: () async {
+                              final changed = await Navigator.push<bool>(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (context) => FormProposalScreen(
+                                    event: _effectiveEvent,
+                                    sponsor: sponsor,
+                                  ),
+                                ),
+                              );
+                              if (changed == true) {
+                                _loadModul3Data();
+                              }
+                            },
+                            child: const Text(
+                              'Ajukan Proposal',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -1186,10 +1340,16 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
 
               return InkWell(
                 onTap: () async {
+                  final isDraft = p.status == AppConstants.statusProposalDraft;
                   final changed = await Navigator.push<bool>(
                     context,
                     MaterialPageRoute(
-                      builder: (context) => ProposalDetailScreen(proposal: p),
+                      builder: (context) => isDraft
+                          ? FormProposalScreen(
+                              event: _effectiveEvent,
+                              existingDraft: p,
+                            )
+                          : ProposalDetailScreen(proposal: p),
                     ),
                   );
                   if (changed == true) {
@@ -1267,8 +1427,10 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     );
   }
 
-  Widget _buildNeedItem(String name, String type, String value, String status) {
-    final isTerbuka = status == 'Terbuka';
+  Widget _buildNeedItem(KebutuhanModel item) {
+    final isTerbuka = item.status == AppConstants.statusKebutuhanTerbuka;
+    final valueText =
+        item.satuanKeterangan ?? 'Estimasi: Rp ${item.nilai.toInt()}';
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -1285,12 +1447,12 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  name,
+                  item.deskripsi,
                   style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '$type • $value',
+                  '${item.jenis} • $valueText',
                   style: const TextStyle(color: Color(0xFF64748B), fontSize: 11.5),
                 ),
               ],
@@ -1304,13 +1466,38 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
               borderRadius: BorderRadius.circular(6),
             ),
             child: Text(
-              status,
+              item.status,
               style: TextStyle(
                 fontSize: 10.5,
                 fontWeight: FontWeight.bold,
                 color: isTerbuka ? const Color(0xFF2563EB) : const Color(0xFF059669),
               ),
             ),
+          ),
+          const SizedBox(width: 4),
+          IconButton(
+            tooltip: 'Edit kebutuhan',
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+            icon: const Icon(
+              Icons.edit_outlined,
+              size: 17,
+              color: AppColors.primary,
+            ),
+            onPressed: () => _navigateToEditKebutuhan(item),
+          ),
+          IconButton(
+            tooltip: 'Hapus kebutuhan',
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+            icon: const Icon(
+              Icons.delete_outline_rounded,
+              size: 17,
+              color: AppColors.error,
+            ),
+            onPressed: () => _confirmDeleteKebutuhan(item),
           ),
         ],
       ),

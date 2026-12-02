@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
 
 import '../models/event_model.dart';
+import '../models/kebutuhan_model.dart';
 import '../models/matching_score_model.dart';
 import '../models/proposal_model.dart';
 import '../models/sponsor_model.dart';
 import '../screens/create_event_screen.dart';
 import '../screens/daftar_kebutuhan_screen.dart';
 import '../screens/edit_event_screen.dart';
+import '../screens/edit_kebutuhan_screen.dart';
 import '../screens/event_detail_screen.dart';
 import '../screens/event_list_screen.dart';
 import '../screens/form_kebutuhan_screen.dart';
+import '../screens/form_proposal_screen.dart';
 import '../screens/login_screen.dart';
 import '../screens/main_navigation_screen.dart';
 import '../screens/proposal_detail_screen.dart';
@@ -93,6 +96,43 @@ class RouteGenerator {
         final event = settings.arguments as EventModel;
         return MaterialPageRoute(
           builder: (_) => FormKebutuhanScreen(event: event),
+          settings: settings,
+        );
+
+      case AppRoutes.kebutuhanEdit:
+        if (settings.arguments is Map<String, dynamic>) {
+          final args = settings.arguments as Map<String, dynamic>;
+          final event = args['event'];
+          final kebutuhan = args['kebutuhan'];
+          if (event is EventModel && kebutuhan is KebutuhanModel) {
+            return MaterialPageRoute(
+              builder: (_) => EditKebutuhanScreen(
+                event: event,
+                kebutuhan: kebutuhan,
+              ),
+              settings: settings,
+            );
+          }
+        }
+        return MaterialPageRoute(
+          builder: (_) => _RouteNotFoundScreen(routeName: settings.name),
+          settings: settings,
+        );
+
+      case AppRoutes.proposalForm:
+        if (settings.arguments is Map<String, dynamic>) {
+          final args = settings.arguments as Map<String, dynamic>;
+          return MaterialPageRoute(
+            builder: (_) => FormProposalScreen(
+              event: args['event'] as EventModel?,
+              sponsor: args['sponsor'] as SponsorModel?,
+              existingDraft: args['existingDraft'] as ProposalModel?,
+            ),
+            settings: settings,
+          );
+        }
+        return MaterialPageRoute(
+          builder: (_) => const FormProposalScreen(),
           settings: settings,
         );
 
