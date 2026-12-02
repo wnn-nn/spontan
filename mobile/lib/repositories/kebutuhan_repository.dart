@@ -1,3 +1,5 @@
+import '../core/services/api_service.dart';
+import '../core/services/auth_storage.dart';
 import '../models/kebutuhan_model.dart';
 
 /// Repository in-memory untuk mengelola data [KebutuhanModel].
@@ -19,12 +21,46 @@ class KebutuhanRepository {
   /// Penyimpanan in-memory seluruh kebutuhan.
   final List<KebutuhanModel> _items = [];
 
+  /// Menandai event yang sudah pernah di-seed data demo agar item yang dihapus tidak muncul kembali.
+  final Set<String> _seededEventIds = {};
+
+  /// Mengisi data awal demo satu kali untuk [eventId] jika belum pernah di-seed.
+  Future<void> seedDemoIfNeeded(
+    String eventId,
+    List<KebutuhanModel> defaults,
+  ) async {
+    if (_seededEventIds.contains(eventId)) return;
+    _seededEventIds.add(eventId);
+    final existing = _items.where((k) => k.eventId == eventId).toList();
+    if (existing.isEmpty) {
+      _items.addAll(defaults);
+    }
+  }
+
   // ── Read ───────────────────────────────────────────────────────────────────
 
   /// Mengambil semua kebutuhan yang terkait dengan [eventId] tertentu.
   ///
-  /// Mengembalikan list kosong jika belum ada kebutuhan untuk event tersebut.
-  Future<List<KebutuhanModel>> getByEvent(String eventId) async {
+  /// Jika [apiFetcher] disediakan atau user sudah login dan backend tersedia,
+  /// mencoba sinkronisasi dari API dengan fallback aman ke memori lokal (NFR-06).
+  Future<List<KebutuhanModel>> getByEvent(
+    String eventId, {
+    Future<List<KebutuhanModel>> Function(String eventId)? apiFetcher,
+  }) async {
+    final token = apiFetcher == null ? AuthStorage.cachedToken : 'injected';
+
+    if (apiFetcher != null || (token != null && token.isNotEmpty)) {
+      try {
+        final remote = await (apiFetcher != null
+            ? apiFetcher(eventId)
+            : ApiService.getKebutuhanByEvent(eventId));
+        _items.removeWhere((k) => k.eventId == eventId);
+        _items.addAll(remote);
+      } catch (_) {
+        // Fallback aman ke penyimpanan lokal jika backend belum aktif
+      }
+    }
+
     return _items.where((k) => k.eventId == eventId).toList();
   }
 

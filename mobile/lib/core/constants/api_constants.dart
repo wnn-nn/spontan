@@ -96,4 +96,6 @@ class ApiConstants {
   static String get me => '$baseUrl/auth/me';
   static String get referenceData => '$baseUrl/reference-data';
   static String get events => '$baseUrl/events';
+  static String get kebutuhan => '$baseUrl/kebutuhan';
+  static String get proposals => '$baseUrl/proposals';
 }

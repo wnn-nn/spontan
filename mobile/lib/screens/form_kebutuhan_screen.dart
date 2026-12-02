@@ -7,14 +7,21 @@ import '../models/event_model.dart';
 import '../models/kebutuhan_model.dart';
 import '../repositories/kebutuhan_repository.dart';
 
-/// Form untuk menambahkan satu kebutuhan sponsorship baru pada sebuah event.
+/// Form untuk menambahkan atau mengedit satu kebutuhan sponsorship pada sebuah event.
 ///
+/// Jika [existingKebutuhan] bernilai `null`, form bekerja dalam mode tambah.
+/// Jika [existingKebutuhan] diisi, field akan terisi otomatis dan menyimpan perubahan.
 /// Mengembalikan objek [KebutuhanModel] melalui [Navigator.pop] setelah
 /// penyimpanan berhasil. Data event hanya dibaca untuk mengambil [EventModel.idEvent].
 class FormKebutuhanScreen extends StatefulWidget {
   final EventModel event;
+  final KebutuhanModel? existingKebutuhan;
 
-  const FormKebutuhanScreen({super.key, required this.event});
+  const FormKebutuhanScreen({
+    super.key,
+    required this.event,
+    this.existingKebutuhan,
+  });
 
   @override
   State<FormKebutuhanScreen> createState() => _FormKebutuhanScreenState();
@@ -30,7 +37,22 @@ class _FormKebutuhanScreenState extends State<FormKebutuhanScreen> {
   String? _selectedJenis;
   bool _isSaving = false;
 
+  bool get _isEditMode => widget.existingKebutuhan != null;
+
   // ── Lifecycle ──────────────────────────────────────────────────────────────
+
+  @override
+  void initState() {
+    super.initState();
+    final existing = widget.existingKebutuhan;
+    if (existing != null) {
+      _selectedJenis = AppConstants.jenisKebutuhanOptions.contains(existing.jenis)
+          ? existing.jenis
+          : AppConstants.jenisKebutuhanLainnya;
+      _deskripsiController.text = existing.deskripsi;
+      _nilaiController.text = existing.nilai.toInt().toString();
+    }
+  }
 
   @override
   void dispose() {
@@ -115,18 +137,23 @@ class _FormKebutuhanScreenState extends State<FormKebutuhanScreen> {
 
       final nilai = double.parse(_nilaiController.text.trim());
       final satuanKeterangan = _buildSatuanKeterangan(_selectedJenis!, nilai);
+      final existing = widget.existingKebutuhan;
 
       final kebutuhan = KebutuhanModel(
-        id: 'KB-${DateTime.now().millisecondsSinceEpoch}',
-        eventId: widget.event.idEvent.toString(),
+        id: existing?.id ?? 'KB-${DateTime.now().millisecondsSinceEpoch}',
+        eventId: existing?.eventId ?? widget.event.idEvent.toString(),
         jenis: _selectedJenis!,
         deskripsi: _deskripsiController.text.trim(),
         nilai: nilai,
         satuanKeterangan: satuanKeterangan,
-        status: AppConstants.statusKebutuhanTerbuka,
+        status: existing?.status ?? AppConstants.statusKebutuhanTerbuka,
       );
 
-      await _repository.add(kebutuhan);
+      if (_isEditMode) {
+        await _repository.update(kebutuhan);
+      } else {
+        await _repository.add(kebutuhan);
+      }
 
       if (!mounted) return;
 
@@ -192,9 +219,9 @@ class _FormKebutuhanScreenState extends State<FormKebutuhanScreen> {
           ),
           onPressed: _isSaving ? null : () => Navigator.pop(context),
         ),
-        title: const Text(
-          'Tambah Kebutuhan',
-          style: TextStyle(
+        title: Text(
+          _isEditMode ? 'Edit Kebutuhan' : 'Tambah Kebutuhan',
+          style: const TextStyle(
             color: AppColors.textPrimary,
             fontWeight: FontWeight.bold,
             fontSize: 18,
@@ -513,9 +540,9 @@ class _FormKebutuhanScreenState extends State<FormKebutuhanScreen> {
                   ),
                 ],
               )
-            : const Text(
-                'Simpan',
-                style: TextStyle(
+            : Text(
+                _isEditMode ? 'Simpan Perubahan' : 'Simpan',
+                style: const TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w700,
                   letterSpacing: 0.2,

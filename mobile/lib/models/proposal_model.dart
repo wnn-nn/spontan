@@ -68,14 +68,30 @@ class ProposalModel {
     );
   }
 
+  static String _normalizeStatus(String? rawStatus) {
+    switch ((rawStatus ?? '').trim().toLowerCase()) {
+      case 'pending':
+        return AppConstants.statusProposalPending;
+      case 'accepted':
+        return AppConstants.statusProposalAccepted;
+      case 'rejected':
+        return AppConstants.statusProposalRejected;
+      case 'cancelled':
+        return AppConstants.statusProposalCancelled;
+      case 'draft':
+      default:
+        return AppConstants.statusProposalDraft;
+    }
+  }
+
   factory ProposalModel.fromJson(Map<String, dynamic> json) {
     return ProposalModel(
       id: json['id_proposal']?.toString() ?? '',
-      eventId: json['event_id']?.toString() ?? '',
-      sponsorId: json['sponsor_id']?.toString() ?? '',
-      isiProposal: json['isi_proposal'] ?? '',
+      eventId: (json['event_id'] ?? json['id_event'])?.toString() ?? '',
+      sponsorId: (json['sponsor_id'] ?? json['id_sponsor'])?.toString() ?? '',
+      isiProposal: json['isi_proposal']?.toString() ?? '',
       fileDokumen: json['file_dokumen']?.toString(),
-      status: json['status'] ?? AppConstants.statusProposalDraft,
+      status: _normalizeStatus(json['status']?.toString()),
       tanggalKirim: json['tanggal_kirim'] != null
           ? DateTime.tryParse(json['tanggal_kirim'].toString())
           : null,

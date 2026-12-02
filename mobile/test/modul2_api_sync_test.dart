@@ -1,0 +1,320 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:spontan/core/constants/api_constants.dart';
+import 'package:spontan/core/services/api_service.dart';
+import 'package:spontan/models/app_constants.dart';
+import 'package:spontan/models/kebutuhan_model.dart';
+import 'package:spontan/models/proposal_model.dart';
+import 'package:spontan/repositories/kebutuhan_repository.dart';
+import 'package:spontan/repositories/proposal_repository.dart';
+
+void main() {
+  group('Modul 2 Fase 4: Model JSON Normalization (PRD §7.2 vs Flutter)', () {
+    test('ProposalModel.fromJson mendukung id_event/event_id, id_sponsor/sponsor_id, dan status lowercase', () {
+      final proposal = ProposalModel.fromJson({
+        'id_proposal': 42,
+        'id_event': 7,
+        'id_sponsor': 'SPON-001',
+        'isi_proposal': 'Surat pengantar resmi panitia kegiatan.',
+        'file_dokumen': '/docs/proposal.pdf',
+        'status': 'accepted',
+        'catatan_sponsor': 'Disetujui paket Gold.',
+        'tanggal_kirim': '2026-10-15T10:00:00.000Z',
+      });
+
+      expect(proposal.id, '42');
+      expect(proposal.eventId, '7');
+      expect(proposal.sponsorId, 'SPON-001');
+      expect(proposal.status, AppConstants.statusProposalAccepted);
+      expect(proposal.catatanSponsor, 'Disetujui paket Gold.');
+    });
+
+    test('KebutuhanModel.fromJson mendukung id_event dan event_id', () {
+      final item = KebutuhanModel.fromJson({
+        'id_kebutuhan': 15,
+        'id_event': 9,
+        'jenis_kebutuhan': 'Dana',
+        'deskripsi': 'Dana konsumsi panitia dan pemateri',
+        'nilai_estimasi': 1500000,
+        'status': 'Terbuka',
+      });
+
+      expect(item.id, '15');
+      expect(item.eventId, '9');
+      expect(item.nilai, 1500000);
+    });
+  });
+
+  group('Modul 2 Fase 4: ApiService Endpoints & MockClient Tests', () {
+    test('ApiConstants memiliki endpoint kebutuhan dan proposals', () {
+      expect(ApiConstants.kebutuhan, endsWith('/kebutuhan'));
+      expect(ApiConstants.proposals, endsWith('/proposals'));
+    });
+
+    test('CRUD Kebutuhan via ApiService berjalan sesuai kontrak JSON', () async {
+      final mockClient = MockClient((request) async {
+        if (request.method == 'GET' && request.url.path.endsWith('/kebutuhan')) {
+          expect(request.url.queryParameters['id_event'], '12');
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': [
+                {
+                  'id_kebutuhan': 'KB-1',
+                  'event_id': '12',
+                  'jenis_kebutuhan': 'Dana',
+                  'deskripsi': 'Dana Dekorasi',
+                  'nilai_estimasi': 500000,
+                  'status': 'Terbuka',
+                },
+              ],
+            }),
+            200,
+          );
+        }
+
+        if (request.method == 'POST' && request.url.path.endsWith('/kebutuhan')) {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': {...body, 'id_kebutuhan': 'KB-99'},
+            }),
+            201,
+          );
+        }
+
+        if (request.method == 'PUT' && request.url.path.endsWith('/kebutuhan/KB-99')) {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          return http.Response(jsonEncode({'success': true, 'data': body}), 200);
+        }
+
+        if (request.method == 'DELETE' && request.url.path.endsWith('/kebutuhan/KB-99')) {
+          return http.Response(jsonEncode({'success': true}), 200);
+        }
+
+        return http.Response(jsonEncode({'success': false, 'message': 'Not Found'}), 404);
+      });
+
+      final fetched = await ApiService.getKebutuhanByEvent('12', client: mockClient);
+      expect(fetched.length, 1);
+      expect(fetched.first.id, 'KB-1');
+
+      final created = await ApiService.createKebutuhan(
+        KebutuhanModel(
+          id: '',
+          eventId: '12',
+          jenis: 'Barang',
+          deskripsi: 'Backdrop panggung',
+          nilai: 750000,
+        ),
+        client: mockClient,
+      );
+      expect(created.id, 'KB-99');
+
+      final updated = await ApiService.updateKebutuhan(
+        KebutuhanModel(
+          id: 'KB-99',
+          eventId: '12',
+          jenis: 'Barang',
+          deskripsi: 'Backdrop panggung LED',
+          nilai: 1200000,
+        ),
+        client: mockClient,
+      );
+      expect(updated.deskripsi, 'Backdrop panggung LED');
+
+      await ApiService.deleteKebutuhan('KB-99', client: mockClient);
+    });
+
+    test('Lifecycle Proposal (create, update, submit, cancel, delete, getAll) via ApiService', () async {
+      final mockClient = MockClient((request) async {
+        if (request.method == 'GET' && request.url.path.endsWith('/proposals')) {
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': [
+                {
+                  'id_proposal': 'PROP-API-1',
+                  'id_event': '1',
+                  'id_sponsor': 'SPON-001',
+                  'isi_proposal': 'Surat pengajuan kerja sama sponsorship resmi.',
+                  'file_dokumen': 'proposal.pdf',
+                  'status': 'accepted',
+                  'catatan_sponsor': 'Disetujui.',
+                },
+              ],
+            }),
+            200,
+          );
+        }
+
+        if (request.method == 'POST' && request.url.path.endsWith('/proposals')) {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          return http.Response(
+            jsonEncode({'success': true, 'data': {...body, 'id_proposal': 'PROP-API-2'}}),
+            201,
+          );
+        }
+
+        if (request.method == 'PUT' && request.url.path.endsWith('/proposals/PROP-API-2')) {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          return http.Response(jsonEncode({'success': true, 'data': body}), 200);
+        }
+
+        if (request.method == 'PATCH' && request.url.path.endsWith('/proposals/PROP-API-2/submit')) {
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': {
+                'id_proposal': 'PROP-API-2',
+                'event_id': '1',
+                'sponsor_id': 'SPON-001',
+                'isi_proposal': 'Isi proposal final yang sudah diedit.',
+                'file_dokumen': 'final.pdf',
+                'status': 'Pending',
+              },
+            }),
+            200,
+          );
+        }
+
+        if (request.method == 'PATCH' && request.url.path.endsWith('/proposals/PROP-API-2/cancel')) {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': {
+                'id_proposal': 'PROP-API-2',
+                'event_id': '1',
+                'sponsor_id': 'SPON-001',
+                'isi_proposal': 'Isi proposal final yang sudah diedit.',
+                'status': 'Cancelled',
+                'alasan_pembatalan': body['alasan_pembatalan'],
+              },
+            }),
+            200,
+          );
+        }
+
+        if (request.method == 'DELETE' && request.url.path.endsWith('/proposals/PROP-API-2')) {
+          return http.Response(jsonEncode({'success': true}), 200);
+        }
+
+        return http.Response(jsonEncode({'success': false, 'message': 'Error'}), 400);
+      });
+
+      final list = await ApiService.getProposals(client: mockClient);
+      expect(list.length, 1);
+      expect(list.first.status, AppConstants.statusProposalAccepted);
+
+      final created = await ApiService.createProposal(
+        ProposalModel(
+          id: '',
+          eventId: '1',
+          sponsorId: 'SPON-001',
+          isiProposal: 'Draft awal proposal sponsorship kegiatan.',
+        ),
+        client: mockClient,
+      );
+      expect(created.id, 'PROP-API-2');
+
+      final updated = await ApiService.updateProposal(
+        created.copyWith(isiProposal: 'Isi proposal final yang sudah diedit.'),
+        client: mockClient,
+      );
+      expect(updated.isiProposal, 'Isi proposal final yang sudah diedit.');
+
+      final submitted = await ApiService.submitProposal('PROP-API-2', client: mockClient);
+      expect(submitted.status, AppConstants.statusProposalPending);
+
+      final cancelled = await ApiService.cancelProposal(
+        'PROP-API-2',
+        'Sudah mendapat sponsor utama',
+        client: mockClient,
+      );
+      expect(cancelled.status, AppConstants.statusProposalCancelled);
+      expect(cancelled.alasanPembatalan, 'Sudah mendapat sponsor utama');
+
+      await ApiService.deleteProposal('PROP-API-2', client: mockClient);
+    });
+  });
+
+  group('Modul 2 Fase 4: Repository Sync & Offline Fallback (NFR-05 & NFR-06)', () {
+    test('ProposalRepository mendeteksi transisi Pending -> Accepted dan menjaga data saat offline', () async {
+      final repo = ProposalRepository.instance;
+      final beforeSnapshot = List<ProposalModel>.from(await repo.getAll());
+
+      final testPending = ProposalModel(
+        id: 'PROP-SYNC-1',
+        eventId: '77',
+        sponsorId: 'SPON-001',
+        sponsorName: 'PT Telkom Indonesia',
+        isiProposal: 'Proposal pending yang menunggu persetujuan sponsor.',
+        status: AppConstants.statusProposalPending,
+      );
+      await repo.add(testPending);
+
+      final notified = <ProposalModel>[];
+      final synced = await repo.refreshProposalStatuses(
+        apiFetcher: () async => [
+          ...beforeSnapshot,
+          testPending.copyWith(
+            status: AppConstants.statusProposalAccepted,
+            catatanSponsor: 'Disetujui via API!',
+          ),
+        ],
+        onStatusChanged: notified.add,
+      );
+
+      expect(repo.lastSyncUsedFallback, isFalse);
+      expect(repo.lastStatusChanges.length, 1);
+      expect(repo.lastStatusChanges.first.id, 'PROP-SYNC-1');
+      expect(notified.length, 1);
+      expect(
+        synced.firstWhere((p) => p.id == 'PROP-SYNC-1').status,
+        AppConstants.statusProposalAccepted,
+      );
+
+      // Uji fallback offline (NFR-06): API gagal -> data terakhir tetap dipertahankan
+      final offlineResult = await repo.refreshProposalStatuses(
+        apiFetcher: () async => throw const SocketException('Offline'),
+      );
+      expect(repo.lastSyncUsedFallback, isTrue);
+      expect(
+        offlineResult.any((p) => p.id == 'PROP-SYNC-1'),
+        isTrue,
+      );
+
+      // Kembalikan state repository agar tidak memengaruhi test lain
+      await repo.refreshProposalStatuses(apiFetcher: () async => beforeSnapshot);
+    });
+
+    test('KebutuhanRepository fallback ke data lokal jika API gagal', () async {
+      final repo = KebutuhanRepository();
+      const eventId = 'event-sync-fallback-1';
+      await repo.add(
+        KebutuhanModel(
+          id: 'KB-OFF-1',
+          eventId: eventId,
+          jenis: 'Dana',
+          deskripsi: 'Dana Operasional Lokal',
+          nilai: 500000,
+        ),
+      );
+
+      final items = await repo.getByEvent(
+        eventId,
+        apiFetcher: (_) async => throw const SocketException('Backend mati'),
+      );
+
+      expect(items.length, 1);
+      expect(items.first.id, 'KB-OFF-1');
+      await repo.delete('KB-OFF-1');
+    });
+  });
+}

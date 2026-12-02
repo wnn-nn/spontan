@@ -1,3 +1,5 @@
+import '../core/services/api_service.dart';
+import '../core/services/auth_storage.dart';
 import '../models/app_constants.dart';
 import '../models/proposal_model.dart';
 
@@ -19,6 +21,14 @@ class ProposalRepository {
 
   /// Penyimpanan in-memory seluruh proposal.
   final List<ProposalModel> _items = [];
+
+  /// Perubahan status yang terdeteksi saat sinkronisasi API terakhir (Pending -> Accepted/Rejected).
+  final List<ProposalModel> lastStatusChanges = [];
+
+  /// Menandakan apakah sinkronisasi terakhir menggunakan fallback offline karena API gagal dijangkau.
+  bool lastSyncUsedFallback = false;
+
+  String? _tryGetToken() => AuthStorage.cachedToken;
 
   void _initDefaultProposals() {
     _items.addAll([
@@ -233,10 +243,54 @@ class ProposalRepository {
 
   // ── Simulasi API Sync / Refresh (PRD §2.9) ──────────────────────────────────
 
-  /// Mengambil data status terbaru dari API/Mock API saat pull-to-refresh.
-  Future<List<ProposalModel>> refreshProposalStatuses() async {
-    // Simulasi delay network NFR-01 (< 3 detik)
-    await Future.delayed(const Duration(milliseconds: 600));
+  /// Mengambil data status terbaru dari API saat pull-to-refresh atau startup.
+  ///
+  /// Jika [apiFetcher] disediakan atau user memiliki token login, method akan
+  /// mengambil data dari API, mendeteksi transisi status `Pending` ke `Accepted`/`Rejected`
+  /// (§2.9 & NFR-05), lalu memperbarui cache lokal. Jika API offline/gagal,
+  /// data lokal terakhir tetap dipertahankan (NFR-06).
+  Future<List<ProposalModel>> refreshProposalStatuses({
+    Future<List<ProposalModel>> Function()? apiFetcher,
+    void Function(ProposalModel updated)? onStatusChanged,
+  }) async {
+    lastStatusChanges.clear();
+    final token = apiFetcher == null ? _tryGetToken() : 'injected';
+
+    if (token == null || token.isEmpty) {
+      // Mode offline lokal: pertahankan simulasi delay NFR-01 (< 3 detik)
+      lastSyncUsedFallback = false;
+      await Future.delayed(const Duration(milliseconds: 600));
+      return List.unmodifiable(_items);
+    }
+
+    try {
+      final remoteList =
+          await (apiFetcher != null ? apiFetcher() : ApiService.getProposals());
+      final previousById = {for (final item in _items) item.id: item};
+
+      for (final remote in remoteList) {
+        final prev = previousById[remote.id];
+        final wasPending = prev != null &&
+            prev.status == AppConstants.statusProposalPending;
+        final isFinalResponse =
+            remote.status == AppConstants.statusProposalAccepted ||
+                remote.status == AppConstants.statusProposalRejected;
+
+        if (wasPending && isFinalResponse) {
+          lastStatusChanges.add(remote);
+          onStatusChanged?.call(remote);
+        }
+      }
+
+      _items
+        ..clear()
+        ..addAll(remoteList);
+      lastSyncUsedFallback = false;
+    } catch (_) {
+      // NFR-06: API offline -> pertahankan data lokal terakhir tanpa crash
+      lastSyncUsedFallback = true;
+    }
+
     return List.unmodifiable(_items);
   }
 
