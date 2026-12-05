@@ -6,6 +6,9 @@ import '../core/constants/app_colors.dart';
 import '../core/services/api_service.dart';
 import '../core/utils/description_validator.dart';
 import '../core/utils/title_validator.dart';
+import '../core/widgets/event_poster.dart';
+import '../core/widgets/file_upload_widget.dart';
+import '../models/event_model.dart';
 
 class CreateEventScreen extends StatefulWidget {
   const CreateEventScreen({super.key});
@@ -16,6 +19,7 @@ class CreateEventScreen extends StatefulWidget {
 
 class _CreateEventScreenState extends State<CreateEventScreen> {
   final _formKey = GlobalKey<FormState>();
+  final _submitErrorKey = GlobalKey();
 
   // 1. Controllers Input Teks (Sesuai Spesifikasi PRD v1.1 Modul 1)
   final _judulController = TextEditingController();
@@ -23,6 +27,8 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
   final _lokasiController = TextEditingController();
   final _pesertaController = TextEditingController();
   final _posterController = TextEditingController();
+  PickedUploadFile? _posterPhoto;
+  bool _isPickingPoster = false;
 
   // 2. State Input Pilihan & Tanggal
   String? _selectedCategory;
@@ -92,7 +98,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
     final picked = await showDatePicker(
       context: context,
       initialDate: _startDate != null && _startDate!.isAfter(today) ? _startDate! : today,
-      firstDate: today.subtract(const Duration(days: 1)),
+      firstDate: today,
       lastDate: DateTime(now.year + 5),
       builder: (context, child) {
         return Theme(
@@ -108,7 +114,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
       },
     );
 
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() {
         _startDate = picked;
         // Jika tanggal selesai sebelumnya lebih awal dari tanggal mulai yang baru, sesuaikan
@@ -142,7 +148,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
       },
     );
 
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() {
         _endDate = picked;
         _validateDates();
@@ -190,6 +196,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
 
   // Handler Submit "Buat Event"
   Future<void> _handleSubmit() async {
+    if (_isSubmitting || _isPickingPoster) return;
     // 1. Validasi Field menggunakan Form dan validator Flutter
     final isFormValid = _formKey.currentState!.validate();
     final isAudienceValid = _validateAudiences();
@@ -202,6 +209,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
     }
 
     // 2. Set State Submitting
+    FocusScope.of(context).unfocus();
     setState(() {
       _isSubmitting = true;
       _submitError = null;
@@ -211,6 +219,8 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
     final tglMulaiStr = formatter.format(_startDate!);
     final tglSelesaiStr = formatter.format(_endDate!);
     final estimasiNum = int.parse(_pesertaController.text.trim());
+    final photo = _posterPhoto;
+    final photoBytes = photo?.imageBytes;
 
     try {
       // 3. Kirim request POST /api/events dengan access token & poster opsional
@@ -226,6 +236,9 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
         posterEvent: _posterController.text.trim().isNotEmpty
             ? _posterController.text.trim()
             : null,
+        posterPhoto: photo != null && photoBytes != null
+            ? (bytes: photoBytes, name: photo.name)
+            : null,
       );
 
       if (!mounted) return;
@@ -238,37 +251,51 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
       // dan pesan error ditampilkan.
       setState(() {
         _isSubmitting = false;
-        _submitError = e.toString();
+        _submitError = e is ApiFailure
+            ? e.message
+            : 'Event gagal disimpan. Coba lagi dalam beberapa saat.';
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final errorContext = _submitErrorKey.currentContext;
+        if (errorContext != null) {
+          Scrollable.ensureVisible(
+            errorContext,
+            duration: const Duration(milliseconds: 250),
+          );
+        }
       });
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(
-        backgroundColor: AppColors.surface,
-        elevation: 0,
-        surfaceTintColor: Colors.transparent,
-        leading: IconButton(
-          icon: const Icon(
-            Icons.arrow_back_ios_new,
-            color: AppColors.textPrimary,
-            size: 20,
+    return PopScope<EventModel>(
+      canPop: !_isSubmitting,
+      child: Scaffold(
+        backgroundColor: AppColors.background,
+        appBar: AppBar(
+          backgroundColor: AppColors.surface,
+          elevation: 0,
+          surfaceTintColor: Colors.transparent,
+          leading: IconButton(
+            icon: const Icon(
+              Icons.arrow_back_ios_new,
+              color: AppColors.textPrimary,
+              size: 20,
+            ),
+            onPressed: _isSubmitting ? null : () => Navigator.pop(context),
           ),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: const Text(
-          'Buat Event Baru',
-          style: TextStyle(
-            color: AppColors.textPrimary,
-            fontWeight: FontWeight.bold,
-            fontSize: 18,
+          title: const Text(
+            'Buat Event Baru',
+            style: TextStyle(
+              color: AppColors.textPrimary,
+              fontWeight: FontWeight.bold,
+              fontSize: 18,
+            ),
           ),
         ),
+        body: AbsorbPointer(absorbing: _isSubmitting, child: _buildBody()),
       ),
-      body: _buildBody(),
     );
   }
 
@@ -351,6 +378,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
             // Banner Error Penyimpanan (Jika submit gagal, input dipertahankan)
             if (_submitError != null) ...[
               Container(
+                key: _submitErrorKey,
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
                   color: AppColors.errorLight,
@@ -706,128 +734,55 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
             // KELOMPOK 3: MEDIA & POSTER EVENT (OPSIONAL SESUAI PRD §3.1 B.6)
             _buildSectionCard(
               title: 'Poster Event (Opsional)',
-              subtitle: 'Mendukung format .jpg, .jpeg, .png (Maks. 5 MB)',
+              subtitle: 'JPG, JPEG, atau PNG · maks. 5 MB',
               icon: Icons.image_outlined,
               children: [
-                _buildLabel('9. Tautan Gambar Poster / Sample Poster', isRequired: false),
+                FileUploadWidget(
+                  mode: FileUploadMode.image,
+                  label: 'Foto poster',
+                  initialFile: _posterPhoto,
+                  enabled: !_isSubmitting,
+                  onPickingChanged: (picking) =>
+                      setState(() => _isPickingPoster = picking),
+                  onFileChanged: (file) {
+                    setState(() {
+                      _posterPhoto = file;
+                      if (file != null) _posterController.clear();
+                    });
+                  },
+                ),
+                const SizedBox(height: 16),
+                _buildLabel('Atau gunakan tautan gambar', isRequired: false),
                 TextFormField(
                   controller: _posterController,
+                  enabled: !_isSubmitting && !_isPickingPoster,
                   decoration: _inputDecoration(
-                    hint: 'https://example.com/poster.jpg atau pilih preset',
+                    hint: 'https://example.com/poster.jpg',
                     prefixIcon: Icons.link_rounded,
                   ),
-                  onChanged: (val) {
-                    setState(() {});
+                  onChanged: (value) {
+                    setState(() {
+                      if (value.trim().isNotEmpty) _posterPhoto = null;
+                    });
                   },
-                  validator: (val) {
-                    if (val != null && val.trim().isNotEmpty) {
-                      final lower = val.trim().toLowerCase();
-                      final isValidExt = lower.endsWith('.jpg') ||
-                          lower.endsWith('.jpeg') ||
-                          lower.endsWith('.png') ||
-                          lower.startsWith('http://') ||
-                          lower.startsWith('https://');
-                      if (!isValidExt) {
-                        return 'Format harus berupa URL gambar valid (.jpg, .jpeg, .png)';
-                      }
+                  validator: (value) {
+                    final url = value?.trim() ?? '';
+                    if (url.isEmpty) return null;
+                    if (url.length > 255 || EventPoster.parseUrl(url) == null) {
+                      return 'Masukkan URL HTTP/HTTPS, maksimal 255 karakter.';
                     }
                     return null;
                   },
                 ),
-                const SizedBox(height: 12),
-                const Text(
-                  'Atau pilih contoh poster siap pakai:',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: AppColors.textSecondary,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    ActionChip(
-                      avatar: const Icon(Icons.school, size: 16, color: AppColors.primary),
-                      label: const Text('Poster Seminar AI'),
-                      onPressed: () {
-                        setState(() {
-                          _posterController.text =
-                              'https://images.unsplash.com/photo-1540575467063-178a50c2df87?w=800&auto=format&fit=crop&q=80';
-                        });
-                      },
-                    ),
-                    ActionChip(
-                      avatar: const Icon(Icons.emoji_events, size: 16, color: AppColors.primary),
-                      label: const Text('Poster Kompetisi'),
-                      onPressed: () {
-                        setState(() {
-                          _posterController.text =
-                              'https://images.unsplash.com/photo-1511578314322-379afb476865?w=800&auto=format&fit=crop&q=80';
-                        });
-                      },
-                    ),
-                    ActionChip(
-                      avatar: const Icon(Icons.lightbulb_outline, size: 16, color: AppColors.primary),
-                      label: const Text('Poster Workshop PKM'),
-                      onPressed: () {
-                        setState(() {
-                          _posterController.text =
-                              'https://images.unsplash.com/photo-1523580494863-6f3031224c94?w=800&auto=format&fit=crop&q=80';
-                        });
-                      },
-                    ),
-                    if (_posterController.text.isNotEmpty)
-                      ActionChip(
-                        avatar: const Icon(Icons.clear, size: 16, color: AppColors.error),
-                        label: const Text('Hapus Poster'),
-                        onPressed: () {
-                          setState(() {
-                            _posterController.clear();
-                          });
-                        },
-                      ),
-                  ],
-                ),
                 if (_posterController.text.trim().isNotEmpty) ...[
                   const SizedBox(height: 14),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: Container(
-                      height: 150,
-                      width: double.infinity,
-                      color: AppColors.surfaceMuted,
-                      child: Image.network(
-                        _posterController.text.trim(),
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) => Container(
-                          padding: const EdgeInsets.all(16),
-                          alignment: Alignment.center,
-                          child: const Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(Icons.broken_image, color: AppColors.error, size: 20),
-                              SizedBox(width: 8),
-                              Text(
-                                'Pratinjau gambar tidak dapat dimuat',
-                                style: TextStyle(color: AppColors.error, fontSize: 12),
-                              ),
-                            ],
-                          ),
-                        ),
-                        loadingBuilder: (context, child, progress) {
-                          if (progress == null) return child;
-                          return const Center(
-                            child: SizedBox(
-                              width: 24,
-                              height: 24,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
+                  EventPoster(url: _posterController.text),
+                  TextButton.icon(
+                    onPressed: _isPickingPoster || _isSubmitting
+                        ? null
+                        : () => setState(_posterController.clear),
+                    icon: const Icon(Icons.clear, size: 18),
+                    label: const Text('Hapus Tautan Poster'),
                   ),
                 ],
               ],
@@ -838,7 +793,9 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
             SizedBox(
               height: 52,
               child: ElevatedButton(
-                onPressed: _isSubmitting ? null : _handleSubmit,
+                onPressed: _isSubmitting || _isPickingPoster
+                    ? null
+                    : _handleSubmit,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primary,
                   foregroundColor: Colors.white,
@@ -849,10 +806,10 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                   shadowColor: AppColors.primary.withValues(alpha: 0.4),
                 ),
                 child: _isSubmitting
-                    ? const Row(
+                    ? Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          SizedBox(
+                          const SizedBox(
                             width: 22,
                             height: 22,
                             child: CircularProgressIndicator(
@@ -860,12 +817,16 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                               color: Colors.white,
                             ),
                           ),
-                          SizedBox(width: 14),
-                          Text(
-                            'Menyimpan Event ke Backend...',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.bold,
+                          const SizedBox(width: 14),
+                          Flexible(
+                            child: Text(
+                              _posterPhoto == null
+                                  ? 'Menyimpan event…'
+                                  : 'Mengunggah foto dan menyimpan…',
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                           ),
                         ],

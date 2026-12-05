@@ -1,4 +1,6 @@
 import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../models/user_model.dart';
 
@@ -6,6 +8,11 @@ class AuthStorage {
   static const String _keyToken = 'spontan_auth_token';
   static const String _keyUser = 'spontan_auth_user';
   static String? _cachedToken;
+  static final expiredSession = ValueNotifier<String?>(null);
+
+  static void reportExpired(String token) {
+    if (_cachedToken == token) expiredSession.value = token;
+  }
 
   /// Token autentikasi yang tersimpan di memori setelah [getToken] / [saveToken].
   static String? get cachedToken => _cachedToken;
@@ -13,6 +20,7 @@ class AuthStorage {
   // Simpan Token
   static Future<void> saveToken(String token) async {
     _cachedToken = token;
+    expiredSession.value = null;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_keyToken, token);
   }
@@ -46,6 +54,7 @@ class AuthStorage {
   // Hapus Sesi (Logout)
   static Future<void> clear() async {
     _cachedToken = null;
+    expiredSession.value = null;
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_keyToken);
     await prefs.remove(_keyUser);

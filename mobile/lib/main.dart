@@ -4,7 +4,7 @@ import 'core/constants/app_colors.dart';
 import 'core/services/auth_storage.dart';
 import 'routes/route_generator.dart';
 import 'screens/login_screen.dart';
-import 'screens/main_navigation_screen.dart';
+import 'screens/session_start_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -62,7 +62,7 @@ class SpontanApp extends StatelessWidget {
           ),
         ),
       ),
-      home: isLoggedIn ? const MainNavigationScreen() : const LoginScreen(),
+      home: isLoggedIn ? const SessionStartScreen() : const LoginScreen(),
     );
   }
 }

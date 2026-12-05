@@ -24,6 +24,15 @@ class KebutuhanRepository {
   /// Menandai event yang sudah pernah di-seed data demo agar item yang dihapus tidak muncul kembali.
   final Set<String> _seededEventIds = {};
 
+  int _sessionRevision = 0;
+
+  void resetSession() {
+    _sessionRevision++;
+    _items.clear();
+    _seededEventIds.clear();
+  }
+
+
   /// Mengisi data awal demo satu kali untuk [eventId] jika belum pernah di-seed.
   Future<void> seedDemoIfNeeded(
     String eventId,
@@ -47,6 +56,7 @@ class KebutuhanRepository {
     String eventId, {
     Future<List<KebutuhanModel>> Function(String eventId)? apiFetcher,
   }) async {
+    final revision = _sessionRevision;
     final token = apiFetcher == null ? AuthStorage.cachedToken : 'injected';
 
     if (apiFetcher != null || (token != null && token.isNotEmpty)) {
@@ -54,6 +64,7 @@ class KebutuhanRepository {
         final remote = await (apiFetcher != null
             ? apiFetcher(eventId)
             : ApiService.getKebutuhanByEvent(eventId));
+        if (revision != _sessionRevision) return [];
         _items.removeWhere((k) => k.eventId == eventId);
         _items.addAll(remote);
       } catch (_) {

@@ -1,33 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../core/services/api_service.dart';
 import '../core/utils/description_validator.dart';
 import '../core/utils/title_validator.dart';
 import '../models/event_model.dart';
+import '../models/reference_data_model.dart';
 
 class EditEventScreen extends StatefulWidget {
-  final EventModel? event;
-  final String? initialJudul;
-  final String? initialDeskripsi;
-  final String? initialTanggalMulai;
-  final String? initialTanggalSelesai;
-  final String? initialLokasi;
-  final String? initialKategori;
-  final String? initialTarget;
-  final int? initialEstimasiPeserta;
+  final EventModel event;
 
-  const EditEventScreen({
-    super.key,
-    this.event,
-    this.initialJudul,
-    this.initialDeskripsi,
-    this.initialTanggalMulai,
-    this.initialTanggalSelesai,
-    this.initialLokasi,
-    this.initialKategori,
-    this.initialTarget,
-    this.initialEstimasiPeserta,
-  });
+  const EditEventScreen({super.key, required this.event});
 
   @override
   State<EditEventScreen> createState() => _EditEventScreenState();
@@ -35,632 +18,259 @@ class EditEventScreen extends StatefulWidget {
 
 class _EditEventScreenState extends State<EditEventScreen> {
   final _formKey = GlobalKey<FormState>();
-
-  late TextEditingController _judulController;
-  late TextEditingController _deskripsiController;
-  late TextEditingController _lokasiController;
-  late TextEditingController _pesertaController;
-
-  late String _tanggalMulaiText;
-  late String _tanggalSelesaiText;
-  late DateTime _startDate;
-  late DateTime _endDate;
-
-  String? _selectedKategori;
-  String? _selectedTarget;
-
-  bool _isSubmitting = false;
-
-  final List<String> _kategoriOptions = [
-    'Seminar & Workshop',
-    'Seminar',
-    'Kompetisi',
-    'PKM',
-    'Kegiatan Organisasi',
-    'Lainnya',
-  ];
-
-  final List<String> _targetOptions = [
-    'Mahasiswa Nasional',
-    'Mahasiswa',
-    'Pelajar (SMA/SMK)',
-    'Masyarakat Umum',
-    'Komunitas/Profesional',
-  ];
+  late final TextEditingController _title;
+  late final TextEditingController _description;
+  late final TextEditingController _location;
+  late final TextEditingController _participants;
+  late String _start;
+  late String _end;
+  late String _category;
+  late Set<String> _audiences;
+  ReferenceDataModel? _reference;
+  String? _referenceError;
+  String? _error;
+  bool _saving = false;
 
   @override
   void initState() {
     super.initState();
-
-    final ev = widget.event;
-    final defaultJudul = ev?.judul ?? widget.initialJudul ?? 'Seminar Teknologi Kampus 2026';
-    final defaultDeskripsi = ev?.deskripsi.isNotEmpty == true
-        ? ev!.deskripsi
-        : widget.initialDeskripsi ??
-            'Seminar tahunan yang menghadirkan pakar industri digital dan kecerdasan buatan';
-    final defaultLokasi = ev?.lokasi.isNotEmpty == true
-        ? ev!.lokasi
-        : widget.initialLokasi ?? 'Aula Utama Fakultas Teknik, Gedung A Lantai 3';
-    final defaultPeserta = ev?.estimasiPeserta != null && ev!.estimasiPeserta > 0
-        ? ev.estimasiPeserta
-        : widget.initialEstimasiPeserta ?? 500;
-
-    _judulController = TextEditingController(text: defaultJudul);
-    _deskripsiController = TextEditingController(text: defaultDeskripsi);
-    _lokasiController = TextEditingController(text: defaultLokasi);
-    _pesertaController = TextEditingController(text: defaultPeserta.toString());
-
-    _tanggalMulaiText = widget.initialTanggalMulai ?? '12 November 2026, 08:30 WIB';
-    _tanggalSelesaiText = widget.initialTanggalSelesai ?? '12 November 2026, 16:00 WIB';
-
-    _startDate = DateTime(2026, 11, 12, 8, 30);
-    _endDate = DateTime(2026, 11, 12, 16, 0);
-
-    // Kategori
-    final initialKat = ev?.kategori ?? widget.initialKategori ?? 'Seminar & Workshop';
-    _selectedKategori = _kategoriOptions.contains(initialKat)
-        ? initialKat
-        : 'Seminar & Workshop';
-
-    // Target Audience
-    final initialAud = ev?.targetAudiences.isNotEmpty == true
-        ? ev!.targetAudiences.first
-        : widget.initialTarget ?? 'Mahasiswa Nasional';
-    _selectedTarget = _targetOptions.contains(initialAud)
-        ? initialAud
-        : 'Mahasiswa Nasional';
+    final event = widget.event;
+    _title = TextEditingController(text: event.judul);
+    _description = TextEditingController(text: event.deskripsi);
+    _location = TextEditingController(text: event.lokasi);
+    _participants = TextEditingController(
+      text: event.estimasiPeserta.toString(),
+    );
+    _start = event.tanggalMulai;
+    _end = event.tanggalSelesai;
+    _category = event.kategori;
+    _audiences = event.targetAudiences.toSet();
+    _loadReference();
   }
 
   @override
   void dispose() {
-    _judulController.dispose();
-    _deskripsiController.dispose();
-    _lokasiController.dispose();
-    _pesertaController.dispose();
+    _title.dispose();
+    _description.dispose();
+    _location.dispose();
+    _participants.dispose();
     super.dispose();
   }
 
-  Future<void> _pickDateTime(bool isStart) async {
-    final initial = isStart ? _startDate : _endDate;
-    final pickedDate = await showDatePicker(
+  Future<void> _loadReference() async {
+    setState(() => _referenceError = null);
+    try {
+      final reference = await ApiService.getReferenceData();
+      if (mounted) setState(() => _reference = reference);
+    } catch (e) {
+      if (mounted) setState(() => _referenceError = e.toString());
+    }
+  }
+
+  Future<void> _pickDate({required bool start}) async {
+    final selected = await showDatePicker(
       context: context,
-      initialDate: initial,
-      firstDate: DateTime(2025),
-      lastDate: DateTime(2035),
-      builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: const ColorScheme.light(
-              primary: Color(0xFF2563EB),
-              onPrimary: Colors.white,
-              onSurface: Color(0xFF0F172A),
-            ),
-          ),
-          child: child!,
-        );
-      },
+      initialDate: DateTime.tryParse(start ? _start : _end) ?? DateTime.now(),
+      firstDate: DateTime(1000),
+      lastDate: DateTime(9999, 12, 31),
     );
-
-    if (pickedDate == null || !mounted) return;
-
-    final pickedTime = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay.fromDateTime(initial),
-      builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: const ColorScheme.light(
-              primary: Color(0xFF2563EB),
-              onPrimary: Colors.white,
-              onSurface: Color(0xFF0F172A),
-            ),
-          ),
-          child: child!,
-        );
-      },
-    );
-
-    if (pickedTime == null || !mounted) return;
-
-    final combined = DateTime(
-      pickedDate.year,
-      pickedDate.month,
-      pickedDate.day,
-      pickedTime.hour,
-      pickedTime.minute,
-    );
-
-    final formatted = _formatDateTimeDisplay(combined);
-
+    if (selected == null || !mounted) return;
+    final value = DateFormat('yyyy-MM-dd').format(selected);
     setState(() {
-      if (isStart) {
-        _startDate = combined;
-        _tanggalMulaiText = formatted;
-        if (_endDate.isBefore(_startDate)) {
-          _endDate = _startDate.add(const Duration(hours: 4));
-          _tanggalSelesaiText = _formatDateTimeDisplay(_endDate);
-        }
+      if (start) {
+        _start = value;
       } else {
-        _endDate = combined;
-        _tanggalSelesaiText = formatted;
+        _end = value;
       }
+      _error = null;
     });
   }
 
-  String _formatDateTimeDisplay(DateTime dt) {
-    const months = [
-      'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
-      'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
-    ];
-    final day = dt.day.toString().padLeft(2, '0');
-    final month = months[dt.month - 1];
-    final year = dt.year;
-    final hour = dt.hour.toString().padLeft(2, '0');
-    final min = dt.minute.toString().padLeft(2, '0');
-    return '$day $month $year, $hour:$min WIB';
-  }
-
-  Future<void> _submit() async {
-    final judul = _judulController.text.trim();
-    final deskripsi = _deskripsiController.text.trim();
-    final lokasi = _lokasiController.text.trim();
-    final pesertaStr = _pesertaController.text.trim();
-
-    // 1. Validasi Judul (PRD v1.1 Modul 1 + Deteksi Teks Acak/Gibberish)
-    final titleErr = TitleValidator.validate(judul);
-    if (titleErr != null) {
-      _showErrorSnackBar(titleErr);
+  Future<void> _save() async {
+    if (!_formKey.currentState!.validate()) return;
+    final original = widget.event;
+    final datesChanged =
+        _start != original.tanggalMulai || _end != original.tanggalSelesai;
+    final audiencesChanged =
+        _audiences.length != original.targetAudiences.length ||
+        !_audiences.containsAll(original.targetAudiences);
+    if (datesChanged && _start.compareTo(_end) > 0) {
+      setState(
+        () => _error = 'Tanggal selesai tidak boleh sebelum tanggal mulai.',
+      );
+      return;
+    }
+    if (audiencesChanged && _audiences.isEmpty) {
+      setState(() => _error = 'Pilih minimal satu target audiens.');
       return;
     }
 
-    // 2. Validasi Deskripsi (PRD v1.1 Modul 1: min 20, max 3000, spam/gibberish & placeholder)
-    final descErr = DescriptionValidator.validate(deskripsi);
-    if (descErr != null) {
-      _showErrorSnackBar(descErr);
+    final title = _title.text.trim();
+    final description = _description.text.trim();
+    final location = _location.text.trim();
+    final participants = int.parse(_participants.text.trim());
+    if (title == original.judul &&
+        description == original.deskripsi &&
+        location == original.lokasi &&
+        participants == original.estimasiPeserta &&
+        _category == original.kategori &&
+        !datesChanged &&
+        !audiencesChanged) {
+      Navigator.pop(context);
       return;
     }
 
-    // 3. Validasi Lokasi
-    if (lokasi.isEmpty) {
-      _showErrorSnackBar('Lokasi event wajib diisi.');
-      return;
-    }
-
-    // 4. Validasi Estimasi Peserta (PRD v1.1 Modul 1: integer >= 10)
-    final pesertaNum = int.tryParse(pesertaStr) ?? 0;
-    if (pesertaNum < 10) {
-      _showErrorSnackBar('Estimasi peserta minimal 10 orang.');
-      return;
-    }
-
-    // 5. Validasi Tanggal
-    if (_endDate.isBefore(_startDate)) {
-      _showErrorSnackBar('Tanggal selesai tidak boleh lebih awal dari tanggal mulai.');
-      return;
-    }
-
-    setState(() => _isSubmitting = true);
-
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
     try {
-      // Jika terhubung ke event backend yang nyata
-      if (widget.event != null && widget.event!.idEvent > 0) {
-        final backendKategori = _selectedKategori == 'Seminar & Workshop' ? 'Seminar' : _selectedKategori!;
-        final backendAudience = _selectedTarget == 'Mahasiswa Nasional' ? 'Mahasiswa' : _selectedTarget!;
-
-        final updated = await ApiService.updateEvent(
-          idEvent: widget.event!.idEvent,
-          judul: judul,
-          deskripsi: deskripsi,
-          kategori: backendKategori,
-          targetAudiences: [backendAudience],
-          tanggalMulai: '${_startDate.year}-${_startDate.month.toString().padLeft(2, '0')}-${_startDate.day.toString().padLeft(2, '0')}',
-          tanggalSelesai: '${_endDate.year}-${_endDate.month.toString().padLeft(2, '0')}-${_endDate.day.toString().padLeft(2, '0')}',
-          lokasi: lokasi,
-          estimasiPeserta: pesertaNum,
-        );
-
-        if (!mounted) return;
-        Navigator.pop(context, updated);
-        return;
-      }
-
-      // Fallback mode / offline mock
-      final resultData = {
-        'judul': judul,
-        'deskripsi': deskripsi,
-        'tanggal_mulai': _tanggalMulaiText,
-        'tanggal_selesai': _tanggalSelesaiText,
-        'lokasi': lokasi,
-        'kategori': _selectedKategori ?? 'Seminar & Workshop',
-        'target': _selectedTarget ?? 'Mahasiswa Nasional',
-        'estimasi_peserta': pesertaNum,
-      };
-
-      if (!mounted) return;
-      Navigator.pop(context, resultData);
+      final event = await ApiService.updateEvent(
+        idEvent: original.idEvent,
+        judul: title == original.judul ? null : title,
+        deskripsi: description == original.deskripsi ? null : description,
+        lokasi: location == original.lokasi ? null : location,
+        estimasiPeserta: participants == original.estimasiPeserta
+            ? null
+            : participants,
+        kategori: _category == original.kategori ? null : _category,
+        tanggalMulai: _start == original.tanggalMulai ? null : _start,
+        tanggalSelesai: _end == original.tanggalSelesai ? null : _end,
+        targetAudiences: audiencesChanged ? _audiences.toList() : null,
+      );
+      if (mounted) Navigator.pop(context, event);
     } catch (e) {
-      if (!mounted) return;
-      setState(() => _isSubmitting = false);
-      _showErrorSnackBar(e.toString());
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = e.toString();
+        });
+      }
     }
-  }
-
-  void _showErrorSnackBar(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Row(
-          children: [
-            const Icon(Icons.error_outline_rounded, color: Colors.white, size: 20),
-            const SizedBox(width: 10),
-            Expanded(child: Text(message)),
-          ],
-        ),
-        backgroundColor: const Color(0xFFEF4444),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
-    );
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFFF8FAFC),
-        elevation: 0,
-        surfaceTintColor: Colors.transparent,
-        leading: IconButton(
-          icon: const Icon(
-            Icons.arrow_back,
-            color: Color(0xFF0F172A),
-            size: 22,
-          ),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: const Text(
-          'Edit Event',
-          style: TextStyle(
-            color: Color(0xFF0F172A),
-            fontSize: 18,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.2,
-          ),
-        ),
-        centerTitle: false,
-        titleSpacing: 0,
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-        child: Form(
+    final event = widget.event;
+    final categories = {_category, ...?_reference?.categories};
+    final audiences = {...?_reference?.targetAudiences, ..._audiences};
+
+    return PopScope<EventModel>(
+      canPop: !_saving,
+      child: Scaffold(
+        appBar: AppBar(title: const Text('Edit Event')),
+        body: Form(
           key: _formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: ListView(
+            padding: const EdgeInsets.all(20),
             children: [
-              // 1. Judul Event *
-              _buildFieldLabel('Judul Event', isRequired: true),
-              const SizedBox(height: 8),
-              _buildInputContainer(
-                child: TextField(
-                  controller: _judulController,
-                  style: const TextStyle(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w600,
-                    color: Color(0xFF0F172A),
-                  ),
-                  decoration: const InputDecoration.collapsed(
-                    hintText: 'Nama kegiatan...',
-                    hintStyle: TextStyle(color: Color(0xFF94A3B8), fontSize: 14),
-                  ),
-                ),
+              TextFormField(
+                controller: _title,
+                decoration: const InputDecoration(labelText: 'Judul Event'),
+                validator: (value) => value?.trim() == event.judul
+                    ? null
+                    : TitleValidator.validate(value),
               ),
-              const SizedBox(height: 18),
-
-              // 2. Deskripsi Event *
-              _buildFieldLabel('Deskripsi Event', isRequired: true),
-              const SizedBox(height: 8),
-              _buildInputContainer(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                child: TextField(
-                  controller: _deskripsiController,
-                  maxLines: 4,
-                  minLines: 3,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    color: Color(0xFF0F172A),
-                    height: 1.45,
-                  ),
-                  decoration: const InputDecoration.collapsed(
-                    hintText: 'Rincian penjelasan kegiatan...',
-                    hintStyle: TextStyle(color: Color(0xFF94A3B8), fontSize: 13.5),
-                  ),
-                ),
+              TextFormField(
+                controller: _description,
+                minLines: 2,
+                maxLines: 5,
+                decoration: const InputDecoration(labelText: 'Deskripsi Event'),
+                validator: (value) => value?.trim() == event.deskripsi
+                    ? null
+                    : DescriptionValidator.validate(value),
               ),
-              const SizedBox(height: 18),
-
-              // 3. Tanggal Mulai *
-              _buildFieldLabel('Tanggal Mulai', isRequired: true),
-              const SizedBox(height: 8),
-              InkWell(
-                onTap: () => _pickDateTime(true),
-                borderRadius: BorderRadius.circular(16),
-                child: _buildInputContainer(
-                  child: Row(
-                    children: [
-                      const Icon(Icons.calendar_today_outlined, color: Color(0xFF64748B), size: 20),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          _tanggalMulaiText,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF0F172A),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Tanggal mulai'),
+                subtitle: Text(_start),
+                trailing: const Icon(Icons.calendar_today_outlined),
+                onTap: _saving ? null : () => _pickDate(start: true),
               ),
-              const SizedBox(height: 18),
-
-              // 4. Tanggal Selesai *
-              _buildFieldLabel('Tanggal Selesai', isRequired: true),
-              const SizedBox(height: 8),
-              InkWell(
-                onTap: () => _pickDateTime(false),
-                borderRadius: BorderRadius.circular(16),
-                child: _buildInputContainer(
-                  child: Row(
-                    children: [
-                      const Icon(Icons.event_outlined, color: Color(0xFF64748B), size: 20),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          _tanggalSelesaiText,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF0F172A),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Tanggal selesai'),
+                subtitle: Text(_end),
+                trailing: const Icon(Icons.calendar_today_outlined),
+                onTap: _saving ? null : () => _pickDate(start: false),
               ),
-              const SizedBox(height: 18),
-
-              // 5. Lokasi Event *
-              _buildFieldLabel('Lokasi Event', isRequired: true),
-              const SizedBox(height: 8),
-              _buildInputContainer(
-                child: Row(
-                  children: [
-                    const Icon(Icons.location_on_outlined, color: Color(0xFF64748B), size: 20),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: TextField(
-                        controller: _lokasiController,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFF0F172A),
-                        ),
-                        decoration: const InputDecoration.collapsed(
-                          hintText: 'Tempat penyelenggaraan...',
-                          hintStyle: TextStyle(color: Color(0xFF94A3B8), fontSize: 14),
-                        ),
-                      ),
+              TextFormField(
+                controller: _location,
+                decoration: const InputDecoration(labelText: 'Lokasi'),
+                validator: (value) => value == null || value.trim().isEmpty
+                    ? 'Lokasi wajib diisi.'
+                    : null,
+              ),
+              TextFormField(
+                controller: _participants,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Estimasi Peserta'),
+                validator: (value) {
+                  final total = int.tryParse(value?.trim() ?? '');
+                  return total == event.estimasiPeserta ||
+                          (total != null && total >= 10)
+                      ? null
+                      : 'Masukkan bilangan bulat minimal 10.';
+                },
+              ),
+              DropdownButtonFormField<String>(
+                initialValue: _category,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Kategori'),
+                items: [
+                  for (final category in categories)
+                    DropdownMenuItem(value: category, child: Text(category)),
+                ],
+                onChanged: _reference == null || _saving
+                    ? null
+                    : (value) {
+                        if (value != null) setState(() => _category = value);
+                      },
+              ),
+              const SizedBox(height: 16),
+              const Text('Target audiens'),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final audience in audiences)
+                    FilterChip(
+                      label: Text(audience),
+                      selected: _audiences.contains(audience),
+                      onSelected: _reference == null || _saving
+                          ? null
+                          : (selected) => setState(() {
+                              if (selected) {
+                                _audiences.add(audience);
+                              } else {
+                                _audiences.remove(audience);
+                              }
+                            }),
                     ),
-                  ],
-                ),
+                ],
               ),
-              const SizedBox(height: 18),
-
-              // 6. Kategori Event *
-              _buildFieldLabel('Kategori Event', isRequired: true),
-              const SizedBox(height: 8),
-              _buildInputContainer(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
-                child: Row(
-                  children: [
-                    const Icon(Icons.category_outlined, color: Color(0xFF64748B), size: 20),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: DropdownButtonHideUnderline(
-                        child: DropdownButton<String>(
-                          isExpanded: true,
-                          value: _selectedKategori,
-                          icon: const Icon(Icons.keyboard_arrow_down_rounded, color: Color(0xFF64748B), size: 22),
-                          items: _kategoriOptions.map((opt) {
-                            return DropdownMenuItem<String>(
-                              value: opt,
-                              child: Text(
-                                opt,
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
-                                  color: Color(0xFF0F172A),
-                                ),
-                              ),
-                            );
-                          }).toList(),
-                          onChanged: (val) {
-                            if (val != null) setState(() => _selectedKategori = val);
-                          },
-                        ),
-                      ),
-                    ),
-                  ],
+              if (_reference == null && _referenceError == null)
+                const LinearProgressIndicator(),
+              if (_referenceError != null) ...[
+                Text(_referenceError!),
+                TextButton(
+                  onPressed: _loadReference,
+                  child: const Text('Muat ulang referensi'),
                 ),
-              ),
-              const SizedBox(height: 18),
-
-              // 7. Target Audience *
-              _buildFieldLabel('Target Audience', isRequired: true),
-              const SizedBox(height: 8),
-              _buildInputContainer(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
-                child: Row(
-                  children: [
-                    const Icon(Icons.badge_outlined, color: Color(0xFF64748B), size: 20),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: DropdownButtonHideUnderline(
-                        child: DropdownButton<String>(
-                          isExpanded: true,
-                          value: _selectedTarget,
-                          icon: const Icon(Icons.keyboard_arrow_down_rounded, color: Color(0xFF64748B), size: 22),
-                          items: _targetOptions.map((opt) {
-                            return DropdownMenuItem<String>(
-                              value: opt,
-                              child: Text(
-                                opt,
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
-                                  color: Color(0xFF0F172A),
-                                ),
-                              ),
-                            );
-                          }).toList(),
-                          onChanged: (val) {
-                            if (val != null) setState(() => _selectedTarget = val);
-                          },
-                        ),
-                      ),
-                    ),
-                  ],
+              ],
+              if (_error != null)
+                Text(
+                  _error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
+              const SizedBox(height: 20),
+              FilledButton(
+                onPressed: _saving ? null : _save,
+                child: Text(_saving ? 'Menyimpan…' : 'Simpan Perubahan'),
               ),
-              const SizedBox(height: 18),
-
-              // 8. Estimasi Peserta *
-              _buildFieldLabel('Estimasi Peserta', isRequired: true),
-              const SizedBox(height: 8),
-              _buildInputContainer(
-                child: Row(
-                  children: [
-                    const Icon(Icons.groups_outlined, color: Color(0xFF64748B), size: 20),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: TextField(
-                        controller: _pesertaController,
-                        keyboardType: TextInputType.number,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFF0F172A),
-                        ),
-                        decoration: const InputDecoration.collapsed(
-                          hintText: '500',
-                          hintStyle: TextStyle(color: Color(0xFF94A3B8), fontSize: 14),
-                        ),
-                      ),
-                    ),
-                    const Text(
-                      'orang',
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: Color(0xFF64748B),
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 32),
-
-              // 9. Tombol: Simpan Perubahan
-              InkWell(
-                onTap: _isSubmitting ? null : _submit,
-                borderRadius: BorderRadius.circular(26),
-                child: Container(
-                  width: double.infinity,
-                  height: 52,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF2F65F6),
-                    borderRadius: BorderRadius.circular(26),
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFF2563EB).withValues(alpha: 0.35),
-                        blurRadius: 14,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  alignment: Alignment.center,
-                  child: _isSubmitting
-                      ? const SizedBox(
-                          width: 22,
-                          height: 22,
-                          child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
-                        )
-                      : const Text(
-                          'Simpan Perubahan',
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white,
-                            letterSpacing: 0.2,
-                          ),
-                        ),
-                ),
-              ),
-              const SizedBox(height: 28),
             ],
           ),
         ),
       ),
-    );
-  }
-
-  Widget _buildFieldLabel(String label, {bool isRequired = false}) {
-    return RichText(
-      text: TextSpan(
-        text: label,
-        style: const TextStyle(
-          fontSize: 13,
-          fontWeight: FontWeight.w700,
-          color: Color(0xFF0F172A),
-          letterSpacing: -0.1,
-        ),
-        children: isRequired
-            ? const [
-                TextSpan(
-                  text: ' *',
-                  style: TextStyle(
-                    color: Color(0xFFEF4444),
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ]
-            : [],
-      ),
-    );
-  }
-
-  Widget _buildInputContainer({
-    required Widget child,
-    EdgeInsetsGeometry padding = const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-  }) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFF1F5F9), width: 1.5),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.02),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      padding: padding,
-      child: child,
     );
   }
 }

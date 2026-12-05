@@ -9,25 +9,19 @@ const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '7d';
 // Register Pengguna Baru
 async function register(req, res) {
   try {
-    const { nama, email, password } = req.body;
+    const { nama, email, password } = req.body || {};
 
-    if (!nama || !nama.trim()) {
-      return res.status(400).json({ success: false, message: 'Nama lengkap wajib diisi.' });
+    if (typeof nama !== 'string' || !nama.trim() || nama.trim().length > 100) {
+      return res.status(400).json({ success: false, message: 'Nama lengkap wajib diisi, maksimal 100 karakter.' });
     }
-    if (!email || !email.trim()) {
-      return res.status(400).json({ success: false, message: 'Email wajib diisi.' });
+    if (typeof email !== 'string' || email.trim().length > 100 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      return res.status(400).json({ success: false, message: 'Masukkan alamat email yang valid.' });
     }
-    if (!password || password.length < 6) {
+    if (typeof password !== 'string' || password.length < 6) {
       return res.status(400).json({ success: false, message: 'Password minimal 6 karakter.' });
     }
 
     const cleanEmail = email.trim().toLowerCase();
-
-    // Cek duplikasi email
-    const [existing] = await pool.query('SELECT id_user FROM users WHERE email = ?', [cleanEmail]);
-    if (existing.length > 0) {
-      return res.status(409).json({ success: false, message: 'Email sudah terdaftar. Silakan gunakan email lain atau login.' });
-    }
 
     // Hash password
     const passwordHash = await bcrypt.hash(password, 10);
@@ -54,6 +48,9 @@ async function register(req, res) {
       }
     });
   } catch (error) {
+    if (error.code === 'ER_DUP_ENTRY') {
+      return res.status(409).json({ success: false, message: 'Email sudah terdaftar. Silakan masuk atau gunakan email lain.' });
+    }
     console.error('Error register:', error);
     return res.status(500).json({ success: false, message: 'Terjadi kesalahan pada server saat registrasi.' });
   }
@@ -62,9 +59,9 @@ async function register(req, res) {
 // Login Pengguna
 async function login(req, res) {
   try {
-    const { email, password } = req.body;
+    const { email, password } = req.body || {};
 
-    if (!email || !password) {
+    if (typeof email !== 'string' || !email.trim() || typeof password !== 'string' || !password) {
       return res.status(400).json({ success: false, message: 'Email dan password wajib diisi.' });
     }
 

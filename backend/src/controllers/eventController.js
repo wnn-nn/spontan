@@ -2,386 +2,275 @@ const pool = require('../config/database');
 const { CATEGORIES, TARGET_AUDIENCES } = require('../constants/referenceData');
 const { validateEventTitle } = require('../utils/titleValidator');
 const { validateEventDescription } = require('../utils/descriptionValidator');
+const { saveEventPoster, removeEventPoster } = require('../middleware/eventPosterUpload');
 
-// 1. GET /api/events - Ambil daftar event milik pengguna yang login
-async function getMyEvents(req, res) {
-  try {
-    const userId = req.user.id_user;
-
-    const [events] = await pool.query(
-      `SELECT e.id_event, e.id_pembuat, e.judul, e.deskripsi, 
-              DATE_FORMAT(e.tanggal_mulai, '%Y-%m-%d') AS tanggal_mulai, 
-              DATE_FORMAT(e.tanggal_selesai, '%Y-%m-%d') AS tanggal_selesai, 
-              e.lokasi, e.kategori, e.estimasi_peserta, e.poster_event, e.status, e.created_at
-       FROM events e
-       WHERE e.id_pembuat = ?
-       ORDER BY e.created_at DESC`,
-      [userId]
-    );
-
-    if (events.length === 0) {
-      return res.status(200).json({
-        success: true,
-        data: []
-      });
-    }
-
-    // Ambil target audiences untuk seluruh event ini
-    const eventIds = events.map(e => e.id_event);
-    const [audiences] = await pool.query(
-      `SELECT id_event, target_audience 
-       FROM event_target_audiences 
-       WHERE id_event IN (?)`,
-      [eventIds]
-    );
-
-    // Petakan audiences ke masing-masing event
-    const audienceMap = {};
-    for (const item of audiences) {
-      if (!audienceMap[item.id_event]) {
-        audienceMap[item.id_event] = [];
-      }
-      audienceMap[item.id_event].push(item.target_audience);
-    }
-
-    const result = events.map(event => ({
-      ...event,
-      target_audiences: audienceMap[event.id_event] || []
-    }));
-
-    return res.status(200).json({
-      success: true,
-      data: result
-    });
-  } catch (error) {
-    console.error('Error getMyEvents:', error);
-    return res.status(500).json({
-      success: false,
-      message: 'Gagal mengambil daftar event dari database.'
-    });
+const STATUSES = ['draft', 'aktif', 'selesai'];
+class EventError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
   }
 }
 
-// 2. POST /api/events - Buat Event Baru secara Atomik
-async function createEvent(req, res) {
-  const userId = req.user.id_user;
-  const {
-    judul,
-    deskripsi,
-    kategori,
-    target_audiences,
-    tanggal_mulai,
-    tanggal_selesai,
-    lokasi,
-    estimasi_peserta,
-    poster_event
-  } = req.body;
+function invalid(message) {
+  throw new EventError(400, message);
+}
 
-  // --- VALIDASI BACKEND (Strict validation sesuai PRD v1.1 Modul 1) ---
-  const titleValidationErr = validateEventTitle(judul);
-  if (titleValidationErr) {
-    return res.status(400).json({ success: false, message: titleValidationErr });
+function eventId(raw) {
+  const id = Number(raw);
+  if (!/^\d+$/.test(raw) || !Number.isSafeInteger(id) || id < 1) {
+    invalid('ID event tidak valid.');
   }
+  return id;
+}
 
-  const descValidationErr = validateEventDescription(deskripsi);
-  if (descValidationErr) {
-    return res.status(400).json({ success: false, message: descValidationErr });
+function dateIsValid(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  if (value < '1000-01-01') return false;
+  const date = new Date(value + 'T00:00:00.000Z');
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+function normalizeInput(body, { creating = false, current = {} } = {}) {
+  const fields = {};
+  const has = (key) => creating || Object.hasOwn(body, key);
+
+  if (has('judul')) {
+    if (typeof body.judul !== 'string') invalid('Judul event wajib berupa teks.');
+    const error = validateEventTitle(body.judul);
+    if (error) invalid(error);
+    fields.judul = body.judul.trim();
   }
-
-  if (!kategori || !CATEGORIES.includes(kategori)) {
-    return res.status(400).json({
-      success: false,
-      message: `Kategori tidak valid. Harus salah satu dari: ${CATEGORIES.join(', ')}.`
-    });
+  if (has('deskripsi')) {
+    if (typeof body.deskripsi !== 'string') invalid('Deskripsi event wajib berupa teks.');
+    const error = validateEventDescription(body.deskripsi);
+    if (error) invalid(error);
+    fields.deskripsi = body.deskripsi.trim();
   }
-
-  if (!Array.isArray(target_audiences) || target_audiences.length === 0) {
-    return res.status(400).json({
-      success: false,
-      message: 'Minimal memilih satu target audience.'
-    });
+  if (has('kategori')) {
+    if (!CATEGORIES.includes(body.kategori)) invalid('Kategori event tidak valid.');
+    fields.kategori = body.kategori;
   }
-
-  // Cek keabsahan setiap target audience
-  const uniqueAudiences = [...new Set(target_audiences)];
-  for (const aud of uniqueAudiences) {
-    if (!TARGET_AUDIENCES.includes(aud)) {
-      return res.status(400).json({
-        success: false,
-        message: `Target audience '${aud}' tidak valid.`
-      });
+  if (has('lokasi')) {
+    const value = typeof body.lokasi === 'string' ? body.lokasi.trim() : '';
+    if (!value || value.length > 150) invalid('Lokasi wajib diisi, maksimal 150 karakter.');
+    fields.lokasi = value;
+  }
+  if (has('estimasi_peserta')) {
+    const raw = body.estimasi_peserta;
+    const count = typeof raw === 'string' && /^\d+$/.test(raw.trim()) ? Number(raw) : raw;
+    if (!Number.isInteger(count) || count < 10 || count > 2147483647) {
+      invalid('Estimasi peserta harus bilangan bulat minimal 10 yang dapat disimpan.');
     }
+    fields.estimasi_peserta = count;
+  }
+  if (has('tanggal_mulai') || has('tanggal_selesai')) {
+    const start = has('tanggal_mulai') ? body.tanggal_mulai : current.tanggal_mulai;
+    const end = has('tanggal_selesai') ? body.tanggal_selesai : current.tanggal_selesai;
+    if (!dateIsValid(start) || !dateIsValid(end)) {
+      invalid('Tanggal mulai dan selesai harus berupa tanggal valid (YYYY-MM-DD).');
+    }
+    if (end < start) invalid('Tanggal selesai tidak boleh lebih awal dari tanggal mulai.');
+    if (creating) {
+      const now = new Date();
+      const today = [
+        now.getFullYear(),
+        String(now.getMonth() + 1).padStart(2, '0'),
+        String(now.getDate()).padStart(2, '0')
+      ].join('-');
+      if (start < today) invalid('Tanggal mulai tidak boleh sebelum hari ini.');
+    }
+    if (has('tanggal_mulai')) fields.tanggal_mulai = start;
+    if (has('tanggal_selesai')) fields.tanggal_selesai = end;
+  }
+  if (!creating && Object.hasOwn(body, 'status')) {
+    if (!STATUSES.includes(body.status)) invalid('Status event tidak valid.');
+    fields.status = body.status;
   }
 
-  if (!tanggal_mulai || isNaN(Date.parse(tanggal_mulai))) {
-    return res.status(400).json({ success: false, message: 'Tanggal mulai wajib dipilih dan harus berupa tanggal valid.' });
+  let audiences;
+  if (has('target_audiences')) {
+    const supplied = body.target_audiences;
+    if (!Array.isArray(supplied) || !supplied.length) invalid('Pilih minimal satu target audiens.');
+    if (supplied.some((item) => !TARGET_AUDIENCES.includes(item))) {
+      invalid('Target audiens tidak valid.');
+    }
+    audiences = [...new Set(supplied)];
   }
 
-  if (!tanggal_selesai || isNaN(Date.parse(tanggal_selesai))) {
-    return res.status(400).json({ success: false, message: 'Tanggal selesai wajib dipilih dan harus berupa tanggal valid.' });
+  if (creating) {
+    const rawPoster = body.poster_event;
+    if (rawPoster != null && typeof rawPoster !== 'string') invalid('Poster harus berupa URL.');
+    const poster = rawPoster?.trim() || null;
+    if (poster) {
+      let uri;
+      try {
+        uri = new URL(poster);
+      } catch (_) {
+        invalid('Poster harus berupa URL HTTP atau HTTPS.');
+      }
+      if (!/^https?:\/\//i.test(poster) || !['http:', 'https:'].includes(uri.protocol) || poster.length > 255) {
+        invalid('Poster harus berupa URL HTTP atau HTTPS, maksimal 255 karakter.');
+      }
+    }
+    fields.poster_event = poster;
+    fields.status = 'draft';
   }
 
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const startDate = new Date(tanggal_mulai);
-  startDate.setHours(0, 0, 0, 0);
-  const endDate = new Date(tanggal_selesai);
-  endDate.setHours(0, 0, 0, 0);
+  return { fields, audiences };
+}
 
-  // Aturan PRD v1.1 §3.1 B.5: tanggal_mulai tidak boleh sebelum hari ini
-  if (startDate < today) {
-    return res.status(400).json({
-      success: false,
-      message: 'Tanggal mulai tidak boleh sebelum hari ini.'
-    });
+async function readEvents(db, userId, id) {
+  const params = id === undefined ? [userId] : [userId, id];
+  const predicate = id === undefined ? '' : ' AND e.id_event = ?';
+  const [rows] = await db.query(
+    'SELECT e.*, a.target_audience FROM events e ' +
+    'LEFT JOIN event_target_audiences a ON a.id_event = e.id_event ' +
+    'WHERE e.id_pembuat = ?' + predicate +
+    ' ORDER BY e.created_at DESC, e.id_event DESC, a.id',
+    params
+  );
+  const events = new Map();
+  for (const row of rows) {
+    const { target_audience, ...event } = row;
+    if (!events.has(event.id_event)) {
+      events.set(event.id_event, { ...event, target_audiences: [] });
+    }
+    if (target_audience !== null) events.get(event.id_event).target_audiences.push(target_audience);
   }
+  return [...events.values()];
+}
 
-  // Aturan PRD v1.1 §3.1 B.5: tanggal_selesai >= tanggal_mulai
-  if (endDate < startDate) {
-    return res.status(400).json({
-      success: false,
-      message: 'Tanggal selesai tidak boleh lebih awal daripada tanggal mulai.'
-    });
-  }
+async function lockOwnedEvent(db, userId, id) {
+  const [rows] = await db.query(
+    'SELECT * FROM events WHERE id_event = ? AND id_pembuat = ? FOR UPDATE',
+    [id, userId]
+  );
+  if (!rows.length) throw new EventError(404, 'Event tidak ditemukan atau bukan milik Anda.');
+  return rows[0];
+}
 
-  if (!lokasi || !lokasi.trim()) {
-    return res.status(400).json({ success: false, message: 'Lokasi wajib diisi dan tidak boleh hanya spasi.' });
-  }
-
-  // Aturan PRD v1.1 §3.1 B.4: estimasi_peserta >= 10
-  const pesertaNum = parseInt(estimasi_peserta, 10);
-  if (isNaN(pesertaNum) || pesertaNum < 10) {
-    return res.status(400).json({
-      success: false,
-      message: 'Estimasi peserta wajib diisi dengan bilangan bulat minimal 10 orang.'
-    });
-  }
-
-  // Validasi opsional poster_event (PRD v1.1 §3.1 B.6)
-  const posterPath = (typeof poster_event === 'string' && poster_event.trim().length > 0)
-    ? poster_event.trim()
-    : null;
-
-  // --- DATABASE TRANSACTION (Penyimpanan Atomik) ---
-  const connection = await pool.getConnection();
+async function checkProposalStatus(db, id, deleting) {
+  let blocked;
   try {
-    await connection.beginTransaction();
-
-    // 1. Insert Event (status awal otomatis 'draft')
-    const [eventResult] = await connection.query(
-      `INSERT INTO events (
-        id_pembuat, judul, deskripsi, tanggal_mulai, tanggal_selesai, 
-        lokasi, kategori, estimasi_peserta, poster_event, status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft')`,
-      [
-        userId,
-        judul.trim(),
-        deskripsi.trim(),
-        tanggal_mulai,
-        tanggal_selesai,
-        lokasi.trim(),
-        kategori,
-        pesertaNum,
-        posterPath
-      ]
+    [blocked] = await db.query(
+      'SELECT 1 FROM proposals WHERE id_event = ? AND status IN (?) LIMIT 1 FOR UPDATE',
+      [id, deleting ? ['pending', 'accepted'] : ['accepted']]
     );
+  } catch (error) {
+    // On the Module 1 schema there are no persisted proposals. Keep editing
+    // available, but never delete without the authoritative status source.
+    if (error.code === 'ER_NO_SUCH_TABLE' && !deleting) return;
+    if (error.code === 'ER_NO_SUCH_TABLE') {
+      throw new EventError(503, 'Event belum bisa dihapus karena sumber status proposal belum tersedia.');
+    }
+    throw error;
+  }
+  if (blocked.length) {
+    throw new EventError(403, deleting
+      ? 'Event tidak dapat dihapus karena memiliki proposal pending atau accepted.'
+      : 'Event tidak dapat diedit karena memiliki proposal accepted.');
+  }
+}
 
-    const newEventId = eventResult.insertId;
-
-    // 2. Insert Target Audiences secara bulk
-    const audienceValues = uniqueAudiences.map(aud => [newEventId, aud]);
-    await connection.query(
-      `INSERT INTO event_target_audiences (id_event, target_audience) VALUES ?`,
-      [audienceValues]
-    );
-
-    // Commit jika seluruh query berhasil
-    await connection.commit();
-
-    const createdEvent = {
-      id_event: newEventId,
-      id_pembuat: userId,
-      judul: judul.trim(),
-      deskripsi: deskripsi.trim(),
-      tanggal_mulai,
-      tanggal_selesai,
-      lokasi: lokasi.trim(),
-      kategori,
-      estimasi_peserta: pesertaNum,
-      poster_event: posterPath,
-      status: 'draft',
-      target_audiences: uniqueAudiences,
-      created_at: new Date().toISOString()
-    };
-
-    return res.status(201).json({
-      success: true,
-      message: 'Event berhasil dibuat.',
-      data: createdEvent
-    });
-  } catch (err) {
-    // Rollback jika terjadi kegagalan agar tidak ada data tersimpan sebagian
-    await connection.rollback();
-    console.error('Transaction Error pada createEvent:', err);
-    return res.status(500).json({
-      success: false,
-      message: 'Gagal menyimpan event ke database. Transaksi dibatalkan.'
-    });
+async function transaction(work) {
+  const db = await pool.getConnection();
+  try {
+    await db.beginTransaction();
+    const result = await work(db);
+    await db.commit();
+    return result;
+  } catch (error) {
+    await db.rollback();
+    throw error;
   } finally {
-    connection.release();
+    db.release();
   }
 }
 
-// 3. PUT /api/events/:id - Update Event (FR-M1-03)
-async function updateEvent(req, res) {
+function handle(action) {
+  return async (req, res, next) => {
+    try {
+      await action(req, res);
+    } catch (error) {
+      if (!(error instanceof EventError)) return next(error);
+      res.status(error.status).json({ success: false, message: error.message });
+    }
+  };
+}
+
+const getMyEvents = handle(async (req, res) => {
+  res.json({ success: true, data: await readEvents(pool, req.user.id_user) });
+});
+
+const getEvent = handle(async (req, res) => {
+  const [event] = await readEvents(pool, req.user.id_user, eventId(req.params.id));
+  if (!event) throw new EventError(404, 'Event tidak ditemukan atau bukan milik Anda.');
+  res.json({ success: true, data: event });
+});
+
+const createEvent = handle(async (req, res) => {
   const userId = req.user.id_user;
-  const eventId = req.params.id;
-  const {
-    judul,
-    deskripsi,
-    kategori,
-    target_audiences,
-    tanggal_mulai,
-    tanggal_selesai,
-    lokasi,
-    estimasi_peserta,
-    status
-  } = req.body;
-
-  try {
-    const [existingEvents] = await pool.query(
-      'SELECT * FROM events WHERE id_event = ? AND id_pembuat = ?',
-      [eventId, userId]
-    );
-
-    if (existingEvents.length === 0) {
-      return res.status(404).json({
-        success: false,
-        message: 'Event tidak ditemukan atau bukan milik Anda.'
-      });
-    }
-
-    // Aturan Bisnis FR-M1-03: Event tidak dapat diedit jika ada proposal accepted
+  const { fields, audiences } = normalizeInput(req.body || {}, { creating: true });
+  let uploadedPoster;
+  if (req.file) {
     try {
-      const [acceptedProps] = await pool.query(
-        "SELECT id_proposal FROM proposals WHERE id_event = ? AND status = 'accepted' LIMIT 1",
-        [eventId]
-      );
-      if (acceptedProps && acceptedProps.length > 0) {
-        return res.status(403).json({
-          success: false,
-          message: 'Event tidak dapat diedit karena sudah memiliki proposal yang diterima (accepted).'
-        });
-      }
-    } catch (_) {
-      // Abaikan jika tabel proposals belum ada
+      uploadedPoster = await saveEventPoster(req.file);
+      fields.poster_event = uploadedPoster;
+    } catch (error) {
+      console.error('Gagal menyimpan foto poster event:', error);
+      throw new EventError(503, 'Foto poster gagal diunggah. Coba lagi atau hapus foto untuk menyimpan event.');
     }
-
-    // Validasi field-field
-    if (judul !== undefined) {
-      const err = validateEventTitle(judul);
-      if (err) {
-        return res.status(400).json({ success: false, message: err });
-      }
-    }
-
-    if (deskripsi !== undefined) {
-      const descErr = validateEventDescription(deskripsi);
-      if (descErr) {
-        return res.status(400).json({
-          success: false,
-          message: descErr
-        });
-      }
-    }
-
-    if (kategori !== undefined && !CATEGORIES.includes(kategori)) {
-      return res.status(400).json({
-        success: false,
-        message: `Kategori tidak valid. Harus salah satu dari: ${CATEGORIES.join(', ')}.`
-      });
-    }
-
-    let finalAudience = null;
-    if (target_audiences !== undefined) {
-      if (!Array.isArray(target_audiences) || target_audiences.length === 0) {
-        return res.status(400).json({
-          success: false,
-          message: 'Minimal memilih satu target audience.'
-        });
-      }
-      finalAudience = [...new Set(target_audiences)];
-    }
-
-    const connection = await pool.getConnection();
-    try {
-      await connection.beginTransaction();
-
-      const current = existingEvents[0];
-      const updatedJudul = judul !== undefined ? judul.trim() : current.judul;
-      const updatedDeskripsi = deskripsi !== undefined ? deskripsi.trim() : current.deskripsi;
-      const updatedKategori = kategori !== undefined ? kategori : current.kategori;
-      const updatedTglMulai = tanggal_mulai !== undefined ? tanggal_mulai : current.tanggal_mulai;
-      const updatedTglSelesai = tanggal_selesai !== undefined ? tanggal_selesai : current.tanggal_selesai;
-      const updatedLokasi = lokasi !== undefined ? lokasi.trim() : current.lokasi;
-      const updatedPeserta = estimasi_peserta !== undefined ? parseInt(estimasi_peserta) : current.estimasi_peserta;
-      const updatedStatus = status !== undefined ? status : current.status;
-
-      await connection.query(
-        `UPDATE events 
-         SET judul = ?, deskripsi = ?, kategori = ?, tanggal_mulai = ?, tanggal_selesai = ?, lokasi = ?, estimasi_peserta = ?, status = ?
-         WHERE id_event = ? AND id_pembuat = ?`,
-        [updatedJudul, updatedDeskripsi, updatedKategori, updatedTglMulai, updatedTglSelesai, updatedLokasi, updatedPeserta, updatedStatus, eventId, userId]
-      );
-
-      if (finalAudience) {
-        await connection.query('DELETE FROM event_target_audiences WHERE id_event = ?', [eventId]);
-        const audienceValues = finalAudience.map(aud => [eventId, aud]);
-        await connection.query(
-          'INSERT INTO event_target_audiences (id_event, target_audience) VALUES ?',
-          [audienceValues]
-        );
-      }
-
-      await connection.commit();
-
-      return res.status(200).json({
-        success: true,
-        message: 'Event berhasil diperbarui.',
-        data: {
-          id_event: parseInt(eventId),
-          judul: updatedJudul,
-          deskripsi: updatedDeskripsi,
-          kategori: updatedKategori,
-          tanggal_mulai: updatedTglMulai,
-          tanggal_selesai: updatedTglSelesai,
-          lokasi: updatedLokasi,
-          estimasi_peserta: updatedPeserta,
-          status: updatedStatus,
-          target_audiences: finalAudience || []
-        }
-      });
-    } catch (err) {
-      await connection.rollback();
-      console.error('Error updateEvent transaction:', err);
-      return res.status(500).json({
-        success: false,
-        message: 'Gagal memperbarui event di database.'
-      });
-    } finally {
-      connection.release();
-    }
-  } catch (error) {
-    console.error('Error updateEvent:', error);
-    return res.status(500).json({
-      success: false,
-      message: 'Terjadi kesalahan internal server saat update event.'
-    });
   }
-}
+  let event;
+  try {
+    event = await transaction(async (db) => {
+      const [result] = await db.query('INSERT INTO events SET ?', { ...fields, id_pembuat: userId });
+      await db.query(
+        'INSERT INTO event_target_audiences (id_event, target_audience) VALUES ?',
+        [audiences.map((audience) => [result.insertId, audience])]
+      );
+      return (await readEvents(db, userId, result.insertId))[0];
+    });
+  } catch (error) {
+    if (uploadedPoster) await removeEventPoster(uploadedPoster);
+    console.error('Gagal menyimpan event:', error);
+    throw new EventError(500, 'Event gagal disimpan. Coba lagi dalam beberapa saat.');
+  }
+  res.status(201).json({ success: true, message: 'Event berhasil dibuat.', data: event });
+});
 
-module.exports = {
-  getMyEvents,
-  createEvent,
-  updateEvent
-};
+const updateEvent = handle(async (req, res) => {
+  const userId = req.user.id_user;
+  const id = eventId(req.params.id);
+  const event = await transaction(async (db) => {
+    const current = await lockOwnedEvent(db, userId, id);
+    await checkProposalStatus(db, id, false);
+    const { fields, audiences } = normalizeInput(req.body || {}, { current });
+    if (Object.keys(fields).length > 0) {
+      await db.query('UPDATE events SET ? WHERE id_event = ? AND id_pembuat = ?', [fields, id, userId]);
+    }
+    if (audiences) {
+      await db.query('DELETE FROM event_target_audiences WHERE id_event = ?', [id]);
+      await db.query(
+        'INSERT INTO event_target_audiences (id_event, target_audience) VALUES ?',
+        [audiences.map((audience) => [id, audience])]
+      );
+    }
+    return (await readEvents(db, userId, id))[0];
+  });
+  res.json({ success: true, message: 'Event berhasil diperbarui.', data: event });
+});
+
+const deleteEvent = handle(async (req, res) => {
+  const userId = req.user.id_user;
+  const id = eventId(req.params.id);
+  await transaction(async (db) => {
+    await lockOwnedEvent(db, userId, id);
+    await checkProposalStatus(db, id, true);
+    await db.query('DELETE FROM events WHERE id_event = ? AND id_pembuat = ?', [id, userId]);
+  });
+  res.json({ success: true, message: 'Event berhasil dihapus.' });
+});
+
+module.exports = { getMyEvents, getEvent, createEvent, updateEvent, deleteEvent };

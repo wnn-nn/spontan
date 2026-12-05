@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../core/constants/app_colors.dart';
-import '../core/services/api_service.dart';
+import '../core/services/event_store.dart';
+import '../core/widgets/event_list_feedback.dart';
 import '../core/services/auth_storage.dart';
 import '../models/event_model.dart';
 import '../models/user_model.dart';
@@ -13,7 +16,9 @@ import 'sponsor_detail_screen.dart';
 class HomeScreen extends StatefulWidget {
   final Function(int tabIndex)? onNavigateToTab;
 
-  const HomeScreen({super.key, this.onNavigateToTab});
+  final EventStore events;
+
+  const HomeScreen({super.key, required this.events, this.onNavigateToTab});
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -21,33 +26,17 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   UserModel? _currentUser;
-  List<EventModel> _myEvents = [];
-  bool _isLoading = false;
   String _selectedSponsorFilter = 'Semua';
 
   @override
   void initState() {
     super.initState();
-    _loadData();
+    _loadUser();
   }
 
-  Future<void> _loadData() async {
-    setState(() => _isLoading = true);
+  Future<void> _loadUser() async {
     final user = await AuthStorage.getUser();
-    List<EventModel> events = [];
-    try {
-      events = await ApiService.getMyEvents();
-    } catch (_) {
-      // Offline fallback
-    }
-
-    if (mounted) {
-      setState(() {
-        _currentUser = user;
-        _myEvents = events;
-        _isLoading = false;
-      });
-    }
+    if (mounted) setState(() => _currentUser = user);
   }
 
   Future<void> _navigateToCreateEvent() async {
@@ -62,7 +51,7 @@ class _HomeScreenState extends State<HomeScreen> {
           backgroundColor: AppColors.success,
         ),
       );
-      _loadData();
+      unawaited(widget.events.saved(created));
     }
   }
 
@@ -70,13 +59,13 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final userName = _currentUser?.nama.isNotEmpty == true
         ? _currentUser!.nama.split(' ').first
-        : 'Dhyva';
+        : 'Mahasiswa';
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       body: SafeArea(
         child: RefreshIndicator(
-          onRefresh: _loadData,
+          onRefresh: widget.events.refresh,
           color: const Color(0xFF2563EB),
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
@@ -84,16 +73,6 @@ class _HomeScreenState extends State<HomeScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (_isLoading)
-                  const Padding(
-                    padding: EdgeInsets.only(bottom: 12),
-                    child: LinearProgressIndicator(
-                      backgroundColor: Color(0xFFF1F5F9),
-                      color: Color(0xFF2563EB),
-                      minHeight: 2,
-                    ),
-                  ),
-
                 // 1. TOP BAR (Logo Squircle di kiri, Avatar Biru di kanan)
                 _buildTopBar(),
                 const SizedBox(height: 22),
@@ -107,7 +86,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 const SizedBox(height: 26),
 
                 // 4. EVENT SAYA (Header + "Lihat semua" + Kartu Horizontal)
-                _buildEventSayaSection(),
+                ListenableBuilder(
+                  listenable: widget.events,
+                  builder: (context, _) => _buildEventSayaSection(),
+                ),
                 const SizedBox(height: 26),
 
                 // 5. REKOMENDASI SPONSOR (Filter Pills + List Sponsor A, B, C)
@@ -332,51 +314,20 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         const SizedBox(height: 14),
 
+        EventListFeedback(events: widget.events),
+
         // Horizontal Event Cards
         SizedBox(
-          height: 165,
+          height: 184,
           child: ListView(
             scrollDirection: Axis.horizontal,
             physics: const BouncingScrollPhysics(),
             children: [
-              // Card 1: Seminar Teknologi Kampus
-              _buildEventCard(
-                title: 'Seminar Teknologi Kampus',
-                dateRange: '12 - 14 Nov 2026',
-                status: 'Aktif',
-                proposalCount: '2 proposal',
-                icon: Icons.desktop_windows_outlined,
-              ),
-              const SizedBox(width: 12),
-
-              // Card 2: Festival Budaya Nusantara
-              _buildEventCard(
-                title: 'Festival Budaya Nusantara',
-                dateRange: '28 - 30 Nov 2026',
-                status: 'Aktif',
-                proposalCount: '5 proposal',
-                icon: Icons.music_note_rounded,
-              ),
-              const SizedBox(width: 12),
-
-              // Kartu dinamis dari backend jika ada
-              ..._myEvents
-                  .where((e) =>
-                      e.judul != 'Seminar Teknologi Kampus' &&
-                      e.judul != 'Festival Budaya Nusantara')
-                  .map((e) => Padding(
-                        padding: const EdgeInsets.only(right: 12),
-                        child: _buildEventCard(
-                          title: e.judul,
-                          dateRange: e.tanggalMulai == e.tanggalSelesai
-                              ? e.tanggalMulai
-                              : '${e.tanggalMulai} - ${e.tanggalSelesai}',
-                          status: e.status == 'aktif' ? 'Aktif' : 'Draft',
-                          proposalCount: '${e.estimasiPeserta} Peserta',
-                          icon: Icons.event_available_rounded,
-                          event: e,
-                        ),
-                      )),
+              for (final event in widget.events.items)
+                Padding(
+                  padding: const EdgeInsets.only(right: 12),
+                  child: _buildEventCard(event),
+                ),
 
               // Tombol Tambah Event
               InkWell(
@@ -417,35 +368,25 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildEventCard({
-    required String title,
-    required String dateRange,
-    required String status,
-    required String proposalCount,
-    required IconData icon,
-    EventModel? event,
-  }) {
+  Widget _buildEventCard(EventModel event) {
+    final title = event.judul;
+    final dateRange = event.tanggalMulai == event.tanggalSelesai
+        ? event.tanggalMulai
+        : '${event.tanggalMulai} - ${event.tanggalSelesai}';
+    final status = event.statusLabel;
+    final proposalCount = '${event.estimasiPeserta} Peserta';
+    const icon = Icons.event_available_rounded;
     return InkWell(
-      onTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => EventDetailScreen(
-              event: event,
-              initialJudul: title,
-              initialTanggal: dateRange.contains(' - ')
-                  ? dateRange.split(' - ').first
-                  : dateRange,
-              initialLokasi: title.toLowerCase().contains('budaya')
-                  ? 'Lapangan Utama'
-                  : 'Aula Fakultas',
-              initialKategori: title.toLowerCase().contains('budaya')
-                  ? 'Seni & Budaya'
-                  : 'Seminar',
-            ),
+      key: ValueKey('home-event-${event.idEvent}'),
+      onTap: () => Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => EventDetailScreen(
+            eventId: event.idEvent,
+            events: widget.events,
           ),
-        );
-      },
+        ),
+      ),
       borderRadius: BorderRadius.circular(20),
       child: Container(
         width: 215,
@@ -494,6 +435,8 @@ class _HomeScreenState extends State<HomeScreen> {
             // Tanggal
             Text(
               dateRange,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 fontSize: 11.5,
                 color: Color(0xFF64748B),
@@ -535,12 +478,17 @@ class _HomeScreenState extends State<HomeScreen> {
                     ],
                   ),
                 ),
-                Text(
-                  proposalCount,
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    color: Color(0xFF64748B),
-                    fontWeight: FontWeight.w500,
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    proposalCount,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      color: Color(0xFF64748B),
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
                 ),
               ],

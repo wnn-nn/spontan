@@ -17,6 +17,8 @@ class SponsorRepository {
   final List<SponsorModel> _sponsors = [];
   final List<SponsorTersimpanModel> _savedSponsors = [];
 
+  void resetSession() => _savedSponsors.clear();
+
   void _initDefaultSponsors() {
     _sponsors.addAll([
       const SponsorModel(

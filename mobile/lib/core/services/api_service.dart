@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import '../constants/api_constants.dart';
 import '../../models/event_model.dart';
@@ -9,6 +10,16 @@ import '../../models/proposal_model.dart';
 import '../../models/reference_data_model.dart';
 import '../../models/user_model.dart';
 import 'auth_storage.dart';
+
+class ApiFailure implements Exception {
+  final String message;
+  final int? statusCode;
+
+  const ApiFailure(this.message, {this.statusCode});
+
+  @override
+  String toString() => message;
+}
 
 class ApiService {
   static const Duration _timeout = Duration(seconds: 8);
@@ -135,6 +146,11 @@ class ApiService {
           'message': data['message'] ?? 'Gagal mendaftar akun.',
         };
       }
+    } on http.ClientException {
+      return {
+        'success': false,
+        'message': 'Tidak dapat terhubung ke server backend (${ApiConstants.baseUrl}). Pastikan backend aktif dan periksa Pengaturan Server.'
+      };
     } on SocketException {
       return {
         'success': false,
@@ -178,6 +194,11 @@ class ApiService {
           'message': data['message'] ?? 'Email atau password salah.',
         };
       }
+    } on http.ClientException {
+      return {
+        'success': false,
+        'message': 'Tidak dapat terhubung ke server backend (${ApiConstants.baseUrl}). Pastikan backend aktif dan periksa Pengaturan Server.'
+      };
     } on SocketException {
       return {
         'success': false,
@@ -193,58 +214,86 @@ class ApiService {
     }
   }
 
-  // 3. Reference Data: GET /api/reference-data
+  static Future<Map<String, dynamic>> _send(
+    Future<http.Response> Function(Map<String, String>) request, {
+    bool withAuth = true,
+    bool notifyOnUnauthorized = true,
+    Duration timeout = _timeout,
+  }) async {
+    final headers = await _getHeaders(withAuth: withAuth);
+    final requestToken = AuthStorage.cachedToken;
+    try {
+      final response = await request(headers).timeout(timeout);
+      if (response.statusCode == 401) {
+        if (withAuth && notifyOnUnauthorized && requestToken != null) {
+          AuthStorage.reportExpired(requestToken);
+        }
+        throw const ApiFailure(
+          'Sesi telah berakhir. Silakan masuk kembali.',
+          statusCode: 401,
+        );
+      }
+
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic>) {
+        if (response.statusCode >= 200 &&
+            response.statusCode < 300 &&
+            decoded['success'] == true) {
+          return decoded;
+        }
+        final message = decoded['message'];
+        if (message is String) {
+          throw ApiFailure(message, statusCode: response.statusCode);
+        }
+      }
+      throw ApiFailure(
+        'Respons server tidak valid.',
+        statusCode: response.statusCode,
+      );
+    } on TimeoutException {
+      throw const ApiFailure('Waktu koneksi habis. Silakan coba lagi.');
+    } on http.ClientException {
+      throw const ApiFailure('Server tidak dapat dihubungi. Periksa koneksi Anda.');
+    } on SocketException {
+      throw const ApiFailure('Server tidak dapat dihubungi. Periksa koneksi Anda.');
+    } on FormatException {
+      throw const ApiFailure('Respons server tidak valid.');
+    }
+  }
+
+  static Future<UserModel> getMe() async {
+    final data = await _send(
+      (headers) => http.get(Uri.parse(ApiConstants.me), headers: headers),
+      notifyOnUnauthorized: false,
+    );
+    return UserModel.fromJson(data['user'] as Map<String, dynamic>);
+  }
+
   static Future<ReferenceDataModel> getReferenceData() async {
-    try {
-      final url = Uri.parse(ApiConstants.referenceData);
-      final headers = await _getHeaders(withAuth: false);
-
-      final response = await http.get(url, headers: headers).timeout(_timeout);
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        if (data['success'] == true && data['data'] != null) {
-          return ReferenceDataModel.fromJson(data['data']);
-        }
-      }
-      throw Exception('Format data referensi dari server tidak valid.');
-    } on SocketException {
-      throw Exception('Gagal terhubung ke server backend (${ApiConstants.baseUrl}).');
-    } on TimeoutException {
-      throw Exception('Koneksi timeout ke server backend (${ApiConstants.baseUrl}).');
-    } catch (e) {
-      throw Exception('Gagal memuat data referensi: $e');
-    }
+    final result = await _send(
+      (headers) => http.get(Uri.parse(ApiConstants.referenceData), headers: headers),
+      withAuth: false,
+    );
+    return ReferenceDataModel.fromJson(result['data'] as Map<String, dynamic>);
   }
 
-  // 4. Events: GET /api/events (My Events)
   static Future<List<EventModel>> getMyEvents() async {
-    try {
-      final url = Uri.parse(ApiConstants.events);
-      final headers = await _getHeaders(withAuth: true);
-
-      final response = await http.get(url, headers: headers).timeout(_timeout);
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        if (data['success'] == true && data['data'] is List) {
-          return (data['data'] as List)
-              .map((e) => EventModel.fromJson(e))
-              .toList();
-        }
-      } else if (response.statusCode == 401) {
-        throw Exception('Sesi login telah berakhir. Silakan login kembali.');
-      }
-      final data = jsonDecode(response.body);
-      throw Exception(data['message'] ?? 'Gagal mengambil daftar event.');
-    } on SocketException {
-      throw Exception('Koneksi terputus: Server backend tidak dapat dihubungi (${ApiConstants.baseUrl}).');
-    } on TimeoutException {
-      throw Exception('Koneksi timeout ke server backend (${ApiConstants.baseUrl}).');
-    } catch (e) {
-      throw Exception(e.toString().replaceAll('Exception: ', ''));
-    }
+    final data = await _send(
+      (headers) => http.get(Uri.parse(ApiConstants.events), headers: headers),
+    );
+    return [
+      for (final item in data['data'] as List)
+        EventModel.fromJson(item as Map<String, dynamic>),
+    ];
   }
 
-  // 5. Events: POST /api/events (Create Event)
+  static Future<EventModel> getEvent(int id) async {
+    final data = await _send(
+      (headers) => http.get(Uri.parse('${ApiConstants.events}/$id'), headers: headers),
+    );
+    return EventModel.fromJson(data['data'] as Map<String, dynamic>);
+  }
+
   static Future<EventModel> createEvent({
     required String judul,
     required String deskripsi,
@@ -255,45 +304,57 @@ class ApiService {
     required String lokasi,
     required int estimasiPeserta,
     String? posterEvent,
+    ({Uint8List bytes, String name})? posterPhoto,
   }) async {
-    try {
-      final url = Uri.parse(ApiConstants.events);
-      final headers = await _getHeaders(withAuth: true);
-      final payload = <String, dynamic>{
-        'judul': judul,
-        'deskripsi': deskripsi,
-        'kategori': kategori,
-        'target_audiences': targetAudiences,
-        'tanggal_mulai': tanggalMulai,
-        'tanggal_selesai': tanggalSelesai,
-        'lokasi': lokasi,
-        'estimasi_peserta': estimasiPeserta,
-      };
-
-      if (posterEvent != null && posterEvent.trim().isNotEmpty) {
-        payload['poster_event'] = posterEvent.trim();
-      }
-
-      final body = jsonEncode(payload);
-
-      final response = await http.post(url, headers: headers, body: body).timeout(_timeout);
-      final data = jsonDecode(response.body);
-
-      if (response.statusCode == 201 && data['success'] == true) {
-        return EventModel.fromJson(data['data']);
-      } else {
-        throw Exception(data['message'] ?? 'Gagal menyimpan event ke backend.');
-      }
-    } on SocketException {
-      throw Exception('Gagal mengirim data: Server backend tidak dapat dijangkau (${ApiConstants.baseUrl}).');
-    } on TimeoutException {
-      throw Exception('Koneksi timeout ke server backend (${ApiConstants.baseUrl}).');
-    } catch (e) {
-      throw Exception(e.toString().replaceAll('Exception: ', ''));
+    final url = Uri.parse(ApiConstants.events);
+    final fields = {
+      'judul': judul,
+      'deskripsi': deskripsi,
+      'kategori': kategori,
+      'tanggal_mulai': tanggalMulai,
+      'tanggal_selesai': tanggalSelesai,
+      'lokasi': lokasi,
+    };
+    if (posterPhoto == null) {
+      final data = await _send(
+        (headers) => http.post(
+          url,
+          headers: headers,
+          body: jsonEncode({
+            ...fields,
+            'target_audiences': targetAudiences,
+            'estimasi_peserta': estimasiPeserta,
+            if (posterEvent != null && posterEvent.trim().isNotEmpty)
+              'poster_event': posterEvent.trim(),
+          }),
+        ),
+      );
+      return EventModel.fromJson(data['data'] as Map<String, dynamic>);
     }
+
+    final client = http.Client();
+    late final Map<String, dynamic> data;
+    try {
+      data = await _send((headers) async {
+        headers.remove('Content-Type');
+        final request = http.MultipartRequest('POST', url)
+          ..headers.addAll(headers)
+          ..fields.addAll(fields)
+          ..fields['target_audiences'] = jsonEncode(targetAudiences)
+          ..fields['estimasi_peserta'] = estimasiPeserta.toString()
+          ..files.add(http.MultipartFile.fromBytes(
+            'poster_file',
+            posterPhoto.bytes,
+            filename: posterPhoto.name,
+          ));
+        return http.Response.fromStream(await client.send(request));
+      }, timeout: const Duration(seconds: 60));
+    } finally {
+      client.close();
+    }
+    return EventModel.fromJson(data['data'] as Map<String, dynamic>);
   }
 
-  // 6. Events: PUT /api/events/:id (Update Event - FR-M1-03)
   static Future<EventModel> updateEvent({
     required int idEvent,
     String? judul,
@@ -306,36 +367,30 @@ class ApiService {
     int? estimasiPeserta,
     String? status,
   }) async {
-    try {
-      final url = Uri.parse('${ApiConstants.events}/$idEvent');
-      final headers = await _getHeaders(withAuth: true);
-      final payload = <String, dynamic>{};
-      if (judul != null) payload['judul'] = judul;
-      if (deskripsi != null) payload['deskripsi'] = deskripsi;
-      if (kategori != null) payload['kategori'] = kategori;
-      if (targetAudiences != null) payload['target_audiences'] = targetAudiences;
-      if (tanggalMulai != null) payload['tanggal_mulai'] = tanggalMulai;
-      if (tanggalSelesai != null) payload['tanggal_selesai'] = tanggalSelesai;
-      if (lokasi != null) payload['lokasi'] = lokasi;
-      if (estimasiPeserta != null) payload['estimasi_peserta'] = estimasiPeserta;
-      if (status != null) payload['status'] = status;
+    final data = await _send(
+      (headers) => http.put(
+        Uri.parse('${ApiConstants.events}/$idEvent'),
+        headers: headers,
+        body: jsonEncode({
+          'judul': ?judul,
+          'deskripsi': ?deskripsi,
+          'kategori': ?kategori,
+          'target_audiences': ?targetAudiences,
+          'tanggal_mulai': ?tanggalMulai,
+          'tanggal_selesai': ?tanggalSelesai,
+          'lokasi': ?lokasi,
+          'estimasi_peserta': ?estimasiPeserta,
+          'status': ?status,
+        }),
+      ),
+    );
+    return EventModel.fromJson(data['data'] as Map<String, dynamic>);
+  }
 
-      final body = jsonEncode(payload);
-      final response = await http.put(url, headers: headers, body: body).timeout(_timeout);
-      final data = jsonDecode(response.body);
-
-      if (response.statusCode == 200 && data['success'] == true) {
-        return EventModel.fromJson(data['data']);
-      } else {
-        throw Exception(data['message'] ?? 'Gagal memperbarui event.');
-      }
-    } on SocketException {
-      throw Exception('Gagal mengirim data: Server backend tidak dapat dijangkau (${ApiConstants.baseUrl}).');
-    } on TimeoutException {
-      throw Exception('Koneksi timeout ke server backend (${ApiConstants.baseUrl}).');
-    } catch (e) {
-      throw Exception(e.toString().replaceAll('Exception: ', ''));
-    }
+  static Future<void> deleteEvent(int id) async {
+    await _send(
+      (headers) => http.delete(Uri.parse('${ApiConstants.events}/$id'), headers: headers),
+    );
   }
 
   // 7. Modul 2 - Kebutuhan Sponsorship: GET /api/kebutuhan?id_event=...

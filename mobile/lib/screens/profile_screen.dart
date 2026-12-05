@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/constants/app_colors.dart';
 import '../core/services/auth_storage.dart';
+import '../core/services/session_data.dart';
 import '../models/user_model.dart';
 import '../repositories/sponsor_repository.dart';
 import 'login_screen.dart';
@@ -62,7 +63,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
 
     if (confirmed == true && mounted) {
-      await AuthStorage.clear();
+      await SessionData.signOut();
       if (!mounted) return;
       Navigator.pushAndRemoveUntil(
         context,
@@ -74,8 +75,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final nama = _user?.nama ?? 'Dhyva Aulia Hendri';
-    final email = _user?.email ?? 'dhyva@student.unand.ac.id';
+    final nama = _user?.nama ?? 'Profil belum tersedia';
+    final email = _user?.email ?? '';
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -133,7 +134,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                     alignment: Alignment.center,
                     child: Text(
-                      nama.isNotEmpty ? nama[0].toUpperCase() : 'D',
+                      _user != null && nama.isNotEmpty ? nama[0].toUpperCase() : '?',
                       style: const TextStyle(
                         fontSize: 32,
                         fontWeight: FontWeight.bold,
@@ -158,29 +159,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       color: AppColors.textSecondary,
                     ),
                   ),
-                  const SizedBox(height: 14),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: AppColors.primaryLight,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.school_rounded, color: AppColors.primary, size: 16),
-                        SizedBox(width: 6),
-                        Text(
-                          'Universitas Andalas • 2411521001',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.primaryDark,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
                 ],
               ),
             ),
@@ -195,12 +173,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
               child: Column(
                 children: [
-                  _buildProfileTile(Icons.badge_outlined, 'NIM', '2411521001'),
-                  const Divider(height: 1, color: AppColors.border),
-                  _buildProfileTile(Icons.school_outlined, 'Program Studi', 'Teknik Informatika'),
-                  const Divider(height: 1, color: AppColors.border),
-                  _buildProfileTile(Icons.layers_outlined, 'Modul Penugasan', 'Modul 1: Manajemen Event'),
-                  const Divider(height: 1, color: AppColors.border),
                   _buildProfileTile(
                     Icons.bookmark_border_rounded,
                     'Sponsor Sasaran Tersimpan',

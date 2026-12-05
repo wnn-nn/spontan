@@ -62,9 +62,12 @@ class RouteGenerator {
         );
 
       case AppRoutes.eventDetail:
-        final event = settings.arguments as EventModel?;
+        final argument = settings.arguments;
+        final id = argument is EventModel ? argument.idEvent : argument;
         return MaterialPageRoute(
-          builder: (_) => EventDetailScreen(event: event),
+          builder: (_) => id is int && id > 0
+              ? EventDetailScreen(eventId: id)
+              : _RouteNotFoundScreen(routeName: settings.name),
           settings: settings,
         );
 
@@ -75,9 +78,11 @@ class RouteGenerator {
         );
 
       case AppRoutes.editEvent:
-        final event = settings.arguments as EventModel?;
+        final event = settings.arguments;
         return MaterialPageRoute(
-          builder: (_) => EditEventScreen(event: event),
+          builder: (_) => event is EventModel && event.idEvent > 0
+              ? EditEventScreen(event: event)
+              : _RouteNotFoundScreen(routeName: settings.name),
           settings: settings,
         );
 

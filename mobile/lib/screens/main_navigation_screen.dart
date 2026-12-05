@@ -1,4 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+
+import '../core/services/event_store.dart';
+import '../core/services/auth_storage.dart';
+import '../core/services/session_data.dart';
+import 'login_screen.dart';
 import 'event_list_screen.dart';
 import 'home_screen.dart';
 import 'notification_screen.dart';
@@ -16,11 +23,38 @@ class MainNavigationScreen extends StatefulWidget {
 
 class _MainNavigationScreenState extends State<MainNavigationScreen> {
   late int _currentIndex;
+  final _events = EventStore();
+  bool _signingOut = false;
 
   @override
   void initState() {
     super.initState();
     _currentIndex = widget.initialIndex;
+    SessionData.reset();
+    AuthStorage.expiredSession.addListener(_handleExpiredSession);
+    unawaited(_events.refresh());
+  }
+
+  @override
+  void dispose() {
+    AuthStorage.expiredSession.removeListener(_handleExpiredSession);
+    _events.dispose();
+    super.dispose();
+  }
+
+  Future<void> _handleExpiredSession() async {
+    if (AuthStorage.expiredSession.value == null || _signingOut) return;
+    _signingOut = true;
+    await SessionData.signOut();
+    if (!mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(
+        builder: (_) => const LoginScreen(
+          notice: 'Sesi telah berakhir. Silakan masuk kembali.',
+        ),
+      ),
+      (_) => false,
+    );
   }
 
   void _onTabSelected(int index) {
@@ -32,9 +66,9 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   @override
   Widget build(BuildContext context) {
     final screens = [
-      HomeScreen(onNavigateToTab: _onTabSelected),
-      EventListScreen(onOpenProfile: () => _onTabSelected(4)),
-      ProposalScreen(onOpenProfile: () => _onTabSelected(4)),
+      HomeScreen(events: _events, onNavigateToTab: _onTabSelected),
+      EventListScreen(events: _events, onOpenProfile: () => _onTabSelected(4)),
+      ProposalScreen(events: _events, onOpenProfile: () => _onTabSelected(4)),
       const NotificationScreen(),
       const ProfileScreen(),
     ];

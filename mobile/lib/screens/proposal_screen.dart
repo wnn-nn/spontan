@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../core/constants/app_colors.dart';
+import '../core/services/event_store.dart';
+import '../core/widgets/event_list_feedback.dart';
+import '../models/event_model.dart';
 import '../models/app_constants.dart';
 import '../models/proposal_model.dart';
 import '../repositories/proposal_repository.dart';
@@ -11,7 +14,9 @@ import 'proposal_detail_screen.dart';
 class ProposalScreen extends StatefulWidget {
   final VoidCallback? onOpenProfile;
 
-  const ProposalScreen({super.key, this.onOpenProfile});
+  final EventStore events;
+
+  const ProposalScreen({super.key, this.onOpenProfile, required this.events});
 
   @override
   State<ProposalScreen> createState() => _ProposalScreenState();
@@ -100,127 +105,41 @@ class _ProposalScreenState extends State<ProposalScreen> {
     }
   }
 
-  void _handleAjukanProposal() {
-    showModalBottomSheet(
+  Future<void> _handleAjukanProposal() async {
+    final event = await showModalBottomSheet<EventModel>(
       context: context,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        padding: const EdgeInsets.all(24),
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                margin: const EdgeInsets.only(bottom: 18),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE2E8F0),
-                  borderRadius: BorderRadius.circular(2),
+      isScrollControlled: true,
+      builder: (context) => SafeArea(
+        child: ListenableBuilder(
+          listenable: widget.events,
+          builder: (context, _) => ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.all(20),
+            children: [
+              Text('Pilih Event', style: Theme.of(context).textTheme.titleLarge),
+              EventListFeedback(events: widget.events),
+              for (final event in widget.events.items)
+                ListTile(
+                  title: Text(event.judul),
+                  subtitle: Text(event.lokasi),
+                  onTap: () => Navigator.pop(context, event),
                 ),
-              ),
-            ),
-            const Text(
-              'Ajukan Proposal Sponsorship',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-                color: Color(0xFF0F172A),
-              ),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Pilih event untuk melihat rekomendasi sponsor yang cocok lalu ajukan proposal.',
-              style: TextStyle(
-                fontSize: 13,
-                color: Color(0xFF64748B),
-                height: 1.4,
-              ),
-            ),
-            const SizedBox(height: 18),
-            ListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              tileColor: const Color(0xFFF8FAFC),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-                side: const BorderSide(color: Color(0xFFE2E8F0)),
-              ),
-              leading: Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEFF6FF),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: const Icon(Icons.event_note, color: Color(0xFF2563EB), size: 22),
-              ),
-              title: const Text(
-                'Seminar Teknologi Kampus',
-                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
-              ),
-              subtitle: const Text('2 Mitra Terhubung • 12 Nov 2026'),
-              trailing: const Icon(Icons.chevron_right_rounded, color: Color(0xFF2563EB)),
-              onTap: () {
-                Navigator.pop(ctx);
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const EventDetailScreen(
-                      initialJudul: 'Seminar Teknologi Kampus',
-                      initialTanggal: '12 Nov 2026',
-                      initialLokasi: 'Aula Fakultas',
-                      initialKategori: 'Seminar',
-                    ),
-                  ),
-                );
-              },
-            ),
-            const SizedBox(height: 10),
-            ListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              tileColor: const Color(0xFFF8FAFC),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-                side: const BorderSide(color: Color(0xFFE2E8F0)),
-              ),
-              leading: Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEFF6FF),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: const Icon(Icons.music_note_rounded, color: Color(0xFF2563EB), size: 22),
-              ),
-              title: const Text(
-                'Festival Budaya Nusantara',
-                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
-              ),
-              subtitle: const Text('3 Mitra Terhubung • 28 Nov 2026'),
-              trailing: const Icon(Icons.chevron_right_rounded, color: Color(0xFF2563EB)),
-              onTap: () {
-                Navigator.pop(ctx);
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const EventDetailScreen(
-                      initialJudul: 'Festival Budaya Nusantara',
-                      initialTanggal: '28 Nov 2026',
-                      initialLokasi: 'Lapangan Utama',
-                      initialKategori: 'Seni & Budaya',
-                    ),
-                  ),
-                );
-              },
-            ),
-            const SizedBox(height: 12),
-          ],
+            ],
+          ),
         ),
       ),
     );
+    if (!mounted || event == null) return;
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => EventDetailScreen(
+          eventId: event.idEvent,
+          events: widget.events,
+        ),
+      ),
+    );
+    if (mounted) await _loadProposals();
   }
 
   String _formatDate(DateTime? dt) {

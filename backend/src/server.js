@@ -5,6 +5,7 @@ require('dotenv').config();
 const authRoutes = require('./routes/authRoutes');
 const referenceRoutes = require('./routes/referenceRoutes');
 const eventRoutes = require('./routes/eventRoutes');
+const { posterDirectory } = require('./middleware/eventPosterUpload');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -80,6 +81,11 @@ app.get('/api/debug/db', async (req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/reference-data', referenceRoutes);
 app.use('/api/events', eventRoutes);
+app.use('/api/event-posters', express.static(posterDirectory, {
+  index: false,
+  redirect: false,
+  setHeaders: (res) => res.setHeader('X-Content-Type-Options', 'nosniff'),
+}));
 
 // 404 Route Handler
 app.use((req, res) => {

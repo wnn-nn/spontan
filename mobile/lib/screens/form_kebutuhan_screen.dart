@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../core/services/auth_storage.dart';
 import '../core/constants/app_colors.dart';
 import '../models/app_constants.dart';
 import '../models/event_model.dart';
@@ -133,7 +134,9 @@ class _FormKebutuhanScreenState extends State<FormKebutuhanScreen> {
 
     try {
       // Simulasi durasi ~1 detik sesuai spesifikasi
+      final token = AuthStorage.cachedToken;
       await Future.delayed(const Duration(milliseconds: 1000));
+      if (!mounted || token != AuthStorage.cachedToken) return;
 
       final nilai = double.parse(_nilaiController.text.trim());
       final satuanKeterangan = _buildSatuanKeterangan(_selectedJenis!, nilai);

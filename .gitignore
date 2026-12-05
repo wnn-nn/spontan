@@ -45,3 +45,8 @@ mobile/*.iml
 Thumbs.db
 desktop.ini
 *.log
+
+hasil_audit_database/
+
+# Personal / Local Files
+filepunyague/

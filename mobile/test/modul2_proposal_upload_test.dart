@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:spontan/core/widgets/file_upload_widget.dart';
@@ -126,6 +127,8 @@ void main() {
         (tester) async {
       PickedUploadFile? pickedImage;
       ImageSource? capturedSource;
+      PickedUploadFile? galleryResult;
+      var cameraDenied = false;
 
       await tester.pumpWidget(
         MaterialApp(
@@ -136,6 +139,10 @@ void main() {
               onFileChanged: (f) => pickedImage = f,
               onPickImageOverride: (source) async {
                 capturedSource = source;
+                if (source == ImageSource.gallery) return galleryResult;
+                if (cameraDenied) {
+                  throw PlatformException(code: 'camera_access_denied');
+                }
                 return const PickedUploadFile(
                   path: '/tmp/poster.png',
                   name: 'poster.png',
@@ -147,14 +154,57 @@ void main() {
         ),
       );
 
-      await tester.tap(find.text('Kamera'));
+      await tester.tap(find.text('Ambil Foto'));
       await tester.pumpAndSettle();
       expect(capturedSource, ImageSource.camera);
       expect(pickedImage?.name, 'poster.png');
 
-      await tester.tap(find.text('Galeri'));
+      await tester.tap(find.text('Ganti dari Galeri'));
       await tester.pumpAndSettle();
       expect(capturedSource, ImageSource.gallery);
+      expect(pickedImage?.name, 'poster.png');
+
+      galleryResult = const PickedUploadFile(
+        path: '/tmp/poster.gif',
+        name: 'poster.gif',
+        sizeInBytes: 512,
+      );
+      await tester.tap(find.text('Ganti dari Galeri'));
+      await tester.pumpAndSettle();
+      expect(find.text('Format gambar harus .jpg, .jpeg, atau .png.'), findsOneWidget);
+      expect(pickedImage?.name, 'poster.png');
+
+      galleryResult = const PickedUploadFile(
+        path: '/tmp/poster_besar.jpeg',
+        name: 'poster_besar.jpeg',
+        sizeInBytes: 5 * 1024 * 1024 + 1,
+      );
+      await tester.tap(find.text('Ganti dari Galeri'));
+      await tester.pumpAndSettle();
+      expect(find.text('Ukuran gambar maksimal 5 MB.'), findsOneWidget);
+      expect(pickedImage?.name, 'poster.png');
+
+      cameraDenied = true;
+      await tester.tap(find.text('Ambil Ulang Foto'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Izinkan akses kamera di Pengaturan atau pilih foto dari galeri.'),
+        findsOneWidget,
+      );
+      expect(pickedImage?.name, 'poster.png');
+
+      galleryResult = const PickedUploadFile(
+        path: '/tmp/pengganti.jpeg',
+        name: 'pengganti.jpeg',
+        sizeInBytes: 5 * 1024 * 1024,
+      );
+      await tester.tap(find.text('Ganti dari Galeri'));
+      await tester.pumpAndSettle();
+      expect(pickedImage?.name, 'pengganti.jpeg');
+
+      await tester.tap(find.byTooltip('Hapus foto'));
+      await tester.pumpAndSettle();
+      expect(pickedImage, isNull);
     });
   });
 

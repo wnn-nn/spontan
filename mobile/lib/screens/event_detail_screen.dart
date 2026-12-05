@@ -1,6 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../core/constants/app_colors.dart';
+import '../core/services/api_service.dart';
+import '../core/services/event_store.dart';
+import '../core/widgets/event_poster.dart';
 import '../core/utils/matching_calculator.dart';
 import '../models/app_constants.dart';
 import '../models/event_model.dart';
@@ -19,20 +24,10 @@ import 'proposal_detail_screen.dart';
 import 'sponsor_detail_screen.dart';
 
 class EventDetailScreen extends StatefulWidget {
-  final EventModel? event;
-  final String? initialJudul;
-  final String? initialTanggal;
-  final String? initialLokasi;
-  final String? initialKategori;
+  final int eventId;
+  final EventStore? events;
 
-  const EventDetailScreen({
-    super.key,
-    this.event,
-    this.initialJudul,
-    this.initialTanggal,
-    this.initialLokasi,
-    this.initialKategori,
-  });
+  const EventDetailScreen({super.key, required this.eventId, this.events});
 
   @override
   State<EventDetailScreen> createState() => _EventDetailScreenState();
@@ -41,79 +36,90 @@ class EventDetailScreen extends StatefulWidget {
 class _EventDetailScreenState extends State<EventDetailScreen> {
   String _activeTab = 'Info';
 
-  late List<KebutuhanModel> _kebutuhanList;
+  List<KebutuhanModel> _kebutuhanList = [];
+  EventModel? _event;
+  String? _loadError;
+  bool _deleting = false;
 
   List<SponsorModel> _allSponsors = [];
   List<ProposalModel> _eventProposals = [];
   final Map<String, bool> _savedSponsorsMap = {};
   bool _isLoadingModul3 = true;
 
-  EventModel get _effectiveEvent {
-    if (widget.event != null) return widget.event!;
-    return EventModel(
-      idEvent: 1,
-      idPembuat: 1,
-      judul: widget.initialJudul ?? 'Seminar Teknologi Kampus',
-      deskripsi: 'Seminar teknologi dan karir digital kampus...',
-      tanggalMulai: widget.initialTanggal ?? '2026-10-31',
-      tanggalSelesai: '2026-11-02',
-      lokasi: widget.initialLokasi ?? 'Auditorium Unand',
-      kategori: widget.initialKategori ?? 'Seminar',
-      estimasiPeserta: 500,
-      status: 'aktif',
-      targetAudiences: const ['Mahasiswa', 'Pelajar (SMA/SMK)'],
-    );
-  }
+  EventModel get _effectiveEvent => _event!;
 
   @override
   void initState() {
     super.initState();
-    _kebutuhanList = [];
-    _loadKebutuhanData();
-    _loadModul3Data();
+    unawaited(_loadEvent());
+  }
+
+  Future<void> _loadEvent() async {
+    setState(() => _loadError = null);
+    try {
+      final event = await ApiService.getEvent(widget.eventId);
+      if (!mounted) return;
+      setState(() => _event = event);
+      unawaited(_loadKebutuhanData());
+      unawaited(_loadModul3Data());
+    } catch (e) {
+      if (mounted) setState(() => _loadError = e.toString());
+    }
+  }
+
+  Future<void> _editEvent() async {
+    final updated = await Navigator.push<EventModel>(
+      context,
+      MaterialPageRoute(builder: (_) => EditEventScreen(event: _effectiveEvent)),
+    );
+    if (!mounted || updated == null) return;
+    setState(() => _event = updated);
+    unawaited(widget.events?.saved(updated));
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Event berhasil diperbarui.')),
+    );
+  }
+
+  Future<void> _deleteEvent() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Hapus event?'),
+        content: Text('Hapus "${_effectiveEvent.judul}" dari daftar event Anda?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    setState(() => _deleting = true);
+    try {
+      await ApiService.deleteEvent(widget.eventId);
+      if (!mounted) return;
+      unawaited(widget.events?.deleted(widget.eventId));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Event berhasil dihapus.')),
+      );
+      Navigator.pop(context);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _deleting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString())),
+      );
+    }
   }
 
   Future<void> _loadKebutuhanData() async {
-    final repo = KebutuhanRepository();
-    final eventId = _effectiveEvent.idEvent.toString();
-
-    if (widget.event == null || widget.event!.idEvent == 1) {
-      await repo.seedDemoIfNeeded(eventId, [
-        KebutuhanModel(
-          id: 'KB-001',
-          eventId: eventId,
-          jenis: 'Dana',
-          deskripsi: 'Dana Operasional Pembicara',
-          nilai: 5000000,
-          satuanKeterangan: 'Rp 5.000.000',
-          status: AppConstants.statusKebutuhanTerbuka,
-        ),
-        KebutuhanModel(
-          id: 'KB-002',
-          eventId: eventId,
-          jenis: 'Barang',
-          deskripsi: 'Konsumsi 500 Snack Box',
-          nilai: 7500000,
-          satuanKeterangan: '500 Paket',
-          status: AppConstants.statusKebutuhanTerbuka,
-        ),
-        KebutuhanModel(
-          id: 'KB-003',
-          eventId: eventId,
-          jenis: 'Media Partner',
-          deskripsi: 'Publikasi Media Sosial',
-          nilai: 0,
-          satuanKeterangan: '10 Akun Kampus',
-          status: AppConstants.statusKebutuhanTerpenuhi,
-        ),
-      ]);
-    }
-
-    final items = await repo.getByEvent(eventId);
-    if (!mounted) return;
-    setState(() {
-      _kebutuhanList = items;
-    });
+    final items = await KebutuhanRepository().getByEvent(widget.eventId.toString());
+    if (mounted) setState(() => _kebutuhanList = items);
   }
 
   Future<void> _loadModul3Data() async {
@@ -253,189 +259,105 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Parameter data fallback sesuai screenshot
-    final judul = widget.event?.judul ??
-        widget.initialJudul ??
-        'Seminar Teknologi Kampus';
-    
-    // Konfigurasi preset data berdasarkan judul event
-    String kategoriUpper = 'TEKNOLOGI & SAINS';
-    String kategori = 'Seminar';
-    String tanggal = '12 Nov 2026';
-    String lokasi = 'Aula Fakultas';
-    String peserta = '500 Peserta Terdaftar';
-    String targetAudience = 'Mhs Nasional';
-    String deskripsi =
-        'Seminar tahunan yang menghadirkan pakar industri digital dan kecerdasan buatan untuk menginspirasi mahasiswa di era transformasi teknologi.';
-    String tanggalMulaiText = '12 November 2026, 08:30 WIB';
-    String tanggalSelesaiText = '12 November 2026, 16:00 WIB';
-    String lokasiLengkapText =
-        'Aula Utama Fakultas Teknik, Gedung A Lantai 3, Kampus Pusat';
-    IconData eventIcon = Icons.terminal_rounded;
-
-    if (judul.toLowerCase().contains('futsal')) {
-      kategoriUpper = 'OLAHRAGA & KOMPETISI';
-      kategori = 'Olahraga';
-      tanggal = '05 Des 2026';
-      lokasi = 'GOR Kampus';
-      peserta = '320 Peserta Terdaftar';
-      targetAudience = 'Mhs Universitas';
-      deskripsi =
-          'Turnamen futsal bergengsi antar fakultas se-universitas untuk memperebutkan Piala Bergilir Rektor dan total hadiah puluhan juta rupiah.';
-      tanggalMulaiText = '05 Desember 2026, 08:00 WIB';
-      tanggalSelesaiText = '07 Desember 2026, 18:00 WIB';
-      lokasiLengkapText =
-          'Gedung Olahraga (GOR) Kampus Utama, Lapangan Futsal A & B';
-      eventIcon = Icons.sports_soccer_rounded;
-    } else if (judul.toLowerCase().contains('budaya')) {
-      kategoriUpper = 'SENI & KEBUDAYAAN';
-      kategori = 'Seni & Budaya';
-      tanggal = '28 Nov 2026';
-      lokasi = 'Lapangan Utama';
-      peserta = '1.500 Peserta Terdaftar';
-      targetAudience = 'Umum & Mhs';
-      deskripsi =
-          'Perayaan keragaman budaya nusantara dengan pertunjukan seni tari tradisional, pameran busana daerah, dan kuliner khas dari berbagai provinsi di Indonesia.';
-      tanggalMulaiText = '28 November 2026, 09:00 WIB';
-      tanggalSelesaiText = '30 November 2026, 22:00 WIB';
-      lokasiLengkapText =
-          'Lapangan Utama Kampus Pusat, Panggung Terbuka & Area Bazaar';
-      eventIcon = Icons.theater_comedy_rounded;
-    } else if (judul.toLowerCase().contains('ui/ux') ||
-        judul.toLowerCase().contains('design') ||
-        judul.toLowerCase().contains('workshop')) {
-      kategoriUpper = 'DESAIN & KREATIF';
-      kategori = 'Workshop';
-      tanggal = '18 Des 2026';
-      lokasi = 'Lab Komputer 3';
-      peserta = '120 Peserta Terdaftar';
-      targetAudience = 'Mhs Desain & IT';
-      deskripsi =
-          'Pelatihan intensif perancangan produk digital interaktif menggunakan Figma dan generative AI untuk mahasiswa dan penggiat desain pemula.';
-      tanggalMulaiText = '18 Desember 2026, 09:00 WIB';
-      tanggalSelesaiText = '18 Desember 2026, 16:30 WIB';
-      lokasiLengkapText =
-          'Lab Komputer Gedung C Lantai 2, Kampus Pusat Universitas';
-      eventIcon = Icons.draw_rounded;
-    }
-
-    // Jika objek EventModel backend tersedia, gunakan data riilnya
-    if (widget.event != null) {
-      if (widget.event!.kategori.isNotEmpty) {
-        kategori = widget.event!.kategori;
-        kategoriUpper = kategori.toUpperCase();
-      }
-      if (widget.event!.tanggalMulai.isNotEmpty) {
-        tanggal = widget.event!.tanggalMulai;
-        tanggalMulaiText = '${widget.event!.tanggalMulai}, 08:30 WIB';
-      }
-      if (widget.event!.tanggalSelesai.isNotEmpty) {
-        tanggalSelesaiText = '${widget.event!.tanggalSelesai}, 16:00 WIB';
-      }
-      if (widget.event!.lokasi.isNotEmpty) {
-        lokasi = widget.event!.lokasi;
-        lokasiLengkapText = widget.event!.lokasi;
-      }
-      if (widget.event!.deskripsi.isNotEmpty) {
-        deskripsi = widget.event!.deskripsi;
-      }
-      if (widget.event!.estimasiPeserta > 0) {
-        peserta = '${widget.event!.estimasiPeserta} Peserta Terdaftar';
-      }
-      if (widget.event!.targetAudiences.isNotEmpty) {
-        targetAudience = widget.event!.targetAudiences.first;
-      }
-    } else {
-      if (widget.initialTanggal != null) tanggal = widget.initialTanggal!;
-      if (widget.initialLokasi != null) lokasi = widget.initialLokasi!;
-      if (widget.initialKategori != null) kategori = widget.initialKategori!;
-    }
-
-    return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFFF8FAFC),
-        elevation: 0,
-        surfaceTintColor: Colors.transparent,
-        leading: IconButton(
-          icon: const Icon(
-            Icons.arrow_back,
-            color: Color(0xFF0F172A),
-            size: 22,
-          ),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: const Text(
-          'Detail Event',
-          style: TextStyle(
-            color: Color(0xFF0F172A),
-            fontSize: 18,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.2,
-          ),
-        ),
-        centerTitle: false,
-        titleSpacing: 0,
-        actions: [
-          IconButton(
-            icon: const Icon(
-              Icons.edit_outlined,
-              color: Color(0xFF0F172A),
-              size: 20,
-            ),
-            tooltip: 'Edit Event',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => EditEventScreen(
-                    event: widget.event,
-                    initialJudul: judul,
-                    initialDeskripsi: deskripsi,
-                    initialTanggalMulai: tanggalMulaiText,
-                    initialTanggalSelesai: tanggalSelesaiText,
-                    initialLokasi: lokasiLengkapText,
-                    initialKategori: kategori,
-                    initialTarget: targetAudience,
+    final event = _event;
+    if (event == null) {
+      final error = _loadError;
+      return Scaffold(
+        appBar: AppBar(title: const Text('Detail Event')),
+        body: Center(
+          child: error == null
+              ? const CircularProgressIndicator()
+              : Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(error, textAlign: TextAlign.center),
+                      TextButton(onPressed: _loadEvent, child: const Text('Coba lagi')),
+                    ],
                   ),
                 ),
-              );
-            },
+        ),
+      );
+    }
+    final targetAudience = event.targetAudiences.isEmpty
+        ? 'Belum ditentukan'
+        : event.targetAudiences.join(', ');
+
+    return PopScope<void>(
+      canPop: !_deleting,
+      child: Scaffold(
+        backgroundColor: const Color(0xFFF8FAFC),
+        appBar: AppBar(
+          backgroundColor: const Color(0xFFF8FAFC),
+          elevation: 0,
+          surfaceTintColor: Colors.transparent,
+          leading: IconButton(
+            tooltip: 'Kembali',
+            icon: const Icon(
+              Icons.arrow_back,
+              color: Color(0xFF0F172A),
+              size: 22,
+            ),
+            onPressed: _deleting ? null : () => Navigator.pop(context),
           ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // 1. TOP SUMMARY CARD (Identitas, 2x2 Grid + Kuota)
-            _buildSummaryCard(
-              judul: judul,
-              kategoriUpper: kategoriUpper,
-              kategori: kategori,
-              tanggal: tanggal,
-              lokasi: lokasi,
-              target: targetAudience,
-              peserta: peserta,
-              eventIcon: eventIcon,
+          title: const Text(
+            'Detail Event',
+            style: TextStyle(
+              color: Color(0xFF0F172A),
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.2,
             ),
-            const SizedBox(height: 18),
-
-            // 2. SEGMENTED TABS: [Info]  [Kebutuhan]  [Sponsor]  [Proposal]
-            _buildSegmentedTabs(),
-            const SizedBox(height: 16),
-
-            // 3. TAB CONTENT (Sesuai Tab yang Aktif)
-            _buildActiveTabContent(
-              deskripsi: deskripsi,
-              tanggalMulaiText: tanggalMulaiText,
-              tanggalSelesaiText: tanggalSelesaiText,
-              lokasiLengkapText: lokasiLengkapText,
+          ),
+          centerTitle: false,
+          titleSpacing: 0,
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.edit_outlined),
+              tooltip: 'Edit Event',
+              onPressed: _deleting ? null : _editEvent,
             ),
-            const SizedBox(height: 28),
+            IconButton(
+              icon: const Icon(Icons.delete_outline),
+              tooltip: 'Hapus Event',
+              onPressed: _deleting ? null : _deleteEvent,
+            ),
           ],
+        ),
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // 1. TOP SUMMARY CARD (Identitas, 2x2 Grid + Kuota)
+              if (_deleting) const LinearProgressIndicator(),
+              _buildSummaryCard(
+                judul: event.judul,
+                kategoriUpper: event.statusLabel.toUpperCase(),
+                kategori: event.kategori,
+                tanggal: event.tanggalMulai,
+                lokasi: event.lokasi,
+                target: targetAudience,
+                peserta: '${event.estimasiPeserta} Peserta',
+                eventIcon: Icons.event_outlined,
+              ),
+              const SizedBox(height: 18),
+              _buildSegmentedTabs(),
+              const SizedBox(height: 16),
+              if (_activeTab == 'Info') ...[
+                EventPoster(url: event.posterEvent),
+                const SizedBox(height: 16),
+              ],
+              _buildActiveTabContent(
+                deskripsi: event.deskripsi,
+                tanggalMulaiText: event.tanggalMulai,
+                tanggalSelesaiText: event.tanggalSelesai,
+                lokasiLengkapText: event.lokasi,
+              ),
+              const SizedBox(height: 28),
+            ],
+          ),
         ),
       ),
     );

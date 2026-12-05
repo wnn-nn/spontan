@@ -28,6 +28,15 @@ class ProposalRepository {
   /// Menandakan apakah sinkronisasi terakhir menggunakan fallback offline karena API gagal dijangkau.
   bool lastSyncUsedFallback = false;
 
+  int _sessionRevision = 0;
+
+  void resetSession() {
+    _sessionRevision++;
+    _items.clear();
+    lastStatusChanges.clear();
+    lastSyncUsedFallback = false;
+  }
+
   String? _tryGetToken() => AuthStorage.cachedToken;
 
   void _initDefaultProposals() {
@@ -253,6 +262,7 @@ class ProposalRepository {
     Future<List<ProposalModel>> Function()? apiFetcher,
     void Function(ProposalModel updated)? onStatusChanged,
   }) async {
+    final revision = _sessionRevision;
     lastStatusChanges.clear();
     final token = apiFetcher == null ? _tryGetToken() : 'injected';
 
@@ -266,6 +276,7 @@ class ProposalRepository {
     try {
       final remoteList =
           await (apiFetcher != null ? apiFetcher() : ApiService.getProposals());
+      if (revision != _sessionRevision) return [];
       final previousById = {for (final item in _items) item.id: item};
 
       for (final remote in remoteList) {
@@ -287,6 +298,7 @@ class ProposalRepository {
         ..addAll(remoteList);
       lastSyncUsedFallback = false;
     } catch (_) {
+      if (revision != _sessionRevision) return [];
       // NFR-06: API offline -> pertahankan data lokal terakhir tanpa crash
       lastSyncUsedFallback = true;
     }

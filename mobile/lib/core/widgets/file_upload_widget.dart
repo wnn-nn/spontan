@@ -1,11 +1,14 @@
-import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as p;
 
 import '../constants/app_colors.dart';
+import '../camera/camera_capture_dialog.dart';
 
 /// Jenis berkas yang didukung oleh [FileUploadWidget].
 enum FileUploadMode {
@@ -21,14 +24,17 @@ class PickedUploadFile {
   final String path;
   final String name;
   final int sizeInBytes;
+  final Uint8List? imageBytes;
 
   const PickedUploadFile({
     required this.path,
     required this.name,
     required this.sizeInBytes,
+    this.imageBytes,
   });
 
-  String get extension => p.extension(name.isNotEmpty ? name : path).toLowerCase();
+  String get extension =>
+      p.extension(name.isNotEmpty ? name : path).toLowerCase();
 
   String get formattedSize {
     if (sizeInBytes < 1024) return '$sizeInBytes B';
@@ -51,10 +57,12 @@ class FileUploadWidget extends StatefulWidget {
   final ValueChanged<PickedUploadFile?> onFileChanged;
   final String? errorText;
   final bool enabled;
+  final ValueChanged<bool>? onPickingChanged;
 
   /// Callback opsional untuk keperluan pengujian unit/widget tanpa hardware.
   final Future<PickedUploadFile?> Function()? onPickPdfOverride;
-  final Future<PickedUploadFile?> Function(ImageSource source)? onPickImageOverride;
+  final Future<PickedUploadFile?> Function(ImageSource source)?
+  onPickImageOverride;
 
   const FileUploadWidget({
     super.key,
@@ -65,6 +73,7 @@ class FileUploadWidget extends StatefulWidget {
     this.initialFile,
     this.errorText,
     this.enabled = true,
+    this.onPickingChanged,
     this.onPickPdfOverride,
     this.onPickImageOverride,
   });
@@ -89,7 +98,7 @@ class _FileUploadWidgetState extends State<FileUploadWidget> {
   @override
   void didUpdateWidget(covariant FileUploadWidget oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.initialFile?.path != oldWidget.initialFile?.path) {
+    if (widget.initialFile != oldWidget.initialFile) {
       _selectedFile = widget.initialFile;
     }
   }
@@ -145,40 +154,110 @@ class _FileUploadWidgetState extends State<FileUploadWidget> {
       _isPicking = true;
       _localError = null;
     });
+    widget.onPickingChanged?.call(true);
 
     try {
-      PickedUploadFile? picked;
-      if (widget.onPickImageOverride != null) {
-        picked = await widget.onPickImageOverride!(source);
-      } else {
-        final xFile = await _imagePicker.pickImage(
-          source: source,
-          imageQuality: 85,
-        );
-        if (xFile != null) {
-          final length = await xFile.length();
-          picked = PickedUploadFile(
-            path: xFile.path,
-            name: xFile.name.isNotEmpty ? xFile.name : p.basename(xFile.path),
-            sizeInBytes: length,
-          );
-        }
-      }
-
-      if (!mounted) return;
-      if (picked != null) {
+      final picker = widget.onPickImageOverride ?? _readPickedImage;
+      final picked = await picker(source);
+      if (mounted && picked != null) {
         _validateAndSetFile(picked);
       }
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _localError = 'Gagal mengambil gambar: $e';
-      });
+    } on FormatException catch (error) {
+      if (mounted) setState(() => _localError = error.message);
+    } on PlatformException catch (error) {
+      if (mounted) {
+        setState(() {
+          _localError = switch (error.code) {
+            'camera_access_denied' || 'camera_access_restricted' =>
+              'Izinkan akses kamera di Pengaturan atau pilih foto dari galeri.',
+            'photo_access_denied' || 'photo_access_restricted' =>
+              'Izinkan akses foto di Pengaturan atau ambil foto dengan kamera.',
+            'no_available_camera' =>
+              'Kamera tidak tersedia. Pilih foto dari galeri.',
+            _ => 'Foto gagal dipilih. Coba lagi atau gunakan sumber lain.',
+          };
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _localError = 'Foto tidak dapat dibuka. Pilih foto lain.',
+        );
+      }
     } finally {
       if (mounted) {
         setState(() => _isPicking = false);
+        widget.onPickingChanged?.call(false);
       }
     }
+  }
+
+  Future<PickedUploadFile?> _readPickedImage(ImageSource source) async {
+    final PickedUploadFile file;
+    final Future<Uint8List> Function() readBytes;
+    if (kIsWeb && source == ImageSource.camera) {
+      final bytes = await showCameraCaptureDialog(context);
+      if (bytes == null || !mounted) return null;
+      final name = 'poster-${DateTime.now().millisecondsSinceEpoch}.jpg';
+      file = PickedUploadFile(
+        path: name,
+        name: name,
+        sizeInBytes: bytes.length,
+      );
+      readBytes = () async => bytes;
+    } else {
+      final image = await _imagePicker.pickImage(
+        source: source,
+        preferredCameraDevice: CameraDevice.rear,
+        requestFullMetadata: false,
+      );
+      if (image == null) return null;
+      file = PickedUploadFile(
+        path: image.path,
+        name: image.name.isNotEmpty ? image.name : p.basename(image.path),
+        sizeInBytes: await image.length(),
+      );
+      readBytes = image.readAsBytes;
+    }
+    final error = _imageValidationError(file);
+    if (error != null) throw FormatException(error);
+
+    final bytes = await readBytes();
+    if (bytes.length > FileUploadWidget.maxImageSizeBytes) {
+      throw const FormatException('Ukuran gambar maksimal 5 MB.');
+    }
+    final signature = file.extension == '.png'
+        ? const [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
+        : const [0xff, 0xd8, 0xff];
+    if (bytes.length < signature.length ||
+        !Iterable<int>.generate(signature.length)
+            .every((index) => bytes[index] == signature[index])) {
+      throw const FormatException('Pilih foto JPG, JPEG, atau PNG yang valid.');
+    }
+    final codec = await ui.instantiateImageCodec(bytes, targetWidth: 320);
+    try {
+      final preview = await codec.getNextFrame();
+      preview.image.dispose();
+    } finally {
+      codec.dispose();
+    }
+    return PickedUploadFile(
+      path: file.path,
+      name: file.name,
+      sizeInBytes: bytes.length,
+      imageBytes: bytes,
+    );
+  }
+
+  String? _imageValidationError(PickedUploadFile file) {
+    if (!const {'.jpg', '.jpeg', '.png'}.contains(file.extension)) {
+      return 'Format gambar harus .jpg, .jpeg, atau .png.';
+    }
+    if (file.sizeInBytes > FileUploadWidget.maxImageSizeBytes) {
+      return 'Ukuran gambar maksimal 5 MB.';
+    }
+    if (file.sizeInBytes <= 0) return 'Foto kosong. Pilih foto lain.';
+    return null;
   }
 
   void _validateAndSetFile(PickedUploadFile file) {
@@ -197,17 +276,9 @@ class _FileUploadWidgetState extends State<FileUploadWidget> {
         return;
       }
     } else {
-      const allowedImageExts = {'.jpg', '.jpeg', '.png'};
-      if (!allowedImageExts.contains(ext)) {
-        setState(() {
-          _localError = 'Format gambar harus .jpg, .jpeg, atau .png.';
-        });
-        return;
-      }
-      if (file.sizeInBytes > FileUploadWidget.maxImageSizeBytes) {
-        setState(() {
-          _localError = 'Ukuran gambar maksimal 5 MB.';
-        });
+      final error = _imageValidationError(file);
+      if (error != null) {
+        setState(() => _localError = error);
         return;
       }
     }
@@ -220,7 +291,7 @@ class _FileUploadWidgetState extends State<FileUploadWidget> {
   }
 
   void _clearFile() {
-    if (!widget.enabled) return;
+    if (!widget.enabled || _isPicking) return;
     setState(() {
       _selectedFile = null;
       _localError = null;
@@ -285,6 +356,20 @@ class _FileUploadWidgetState extends State<FileUploadWidget> {
               ],
               const SizedBox(height: 12),
               if (_selectedFile != null) ...[
+                if (_selectedFile!.imageBytes case final bytes?) ...[
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: Image.memory(
+                      bytes,
+                      width: double.infinity,
+                      height: 160,
+                      cacheWidth: 640,
+                      fit: BoxFit.contain,
+                      semanticLabel: 'Pratinjau foto poster',
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
                 _buildSelectedFilePreview(_selectedFile!),
                 const SizedBox(height: 10),
               ],
@@ -313,10 +398,7 @@ class _FileUploadWidgetState extends State<FileUploadWidget> {
             padding: const EdgeInsets.only(left: 4),
             child: Text(
               displayError,
-              style: const TextStyle(
-                color: AppColors.error,
-                fontSize: 12,
-              ),
+              style: const TextStyle(color: AppColors.error, fontSize: 12),
             ),
           ),
         ],
@@ -335,23 +417,7 @@ class _FileUploadWidgetState extends State<FileUploadWidget> {
       ),
       child: Row(
         children: [
-          if (isImage)
-            ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: Image.file(
-                File(file.path),
-                width: 48,
-                height: 48,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => Container(
-                  width: 48,
-                  height: 48,
-                  color: AppColors.primaryLight,
-                  child: const Icon(Icons.image_rounded, color: AppColors.primary),
-                ),
-              ),
-            )
-          else
+          if (!isImage) ...[
             Container(
               width: 42,
               height: 42,
@@ -365,7 +431,8 @@ class _FileUploadWidgetState extends State<FileUploadWidget> {
                 size: 22,
               ),
             ),
-          const SizedBox(width: 10),
+            const SizedBox(width: 10),
+          ],
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -392,8 +459,8 @@ class _FileUploadWidgetState extends State<FileUploadWidget> {
             ),
           ),
           IconButton(
-            tooltip: 'Hapus berkas',
-            onPressed: widget.enabled ? _clearFile : null,
+            tooltip: isImage ? 'Hapus foto' : 'Hapus berkas',
+            onPressed: widget.enabled && !_isPicking ? _clearFile : null,
             icon: const Icon(
               Icons.close_rounded,
               size: 18,
@@ -428,42 +495,43 @@ class _FileUploadWidgetState extends State<FileUploadWidget> {
       );
     }
 
-    return Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Expanded(
-          child: OutlinedButton.icon(
-            onPressed: widget.enabled ? () => _pickImage(ImageSource.camera) : null,
-            icon: const Icon(Icons.camera_alt_outlined, size: 18),
-            label: const Text(
-              'Kamera',
-              style: TextStyle(fontWeight: FontWeight.w600),
-            ),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: AppColors.primary,
-              side: const BorderSide(color: AppColors.primary),
-              padding: const EdgeInsets.symmetric(vertical: 11),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
+        OutlinedButton.icon(
+          onPressed: widget.enabled
+              ? () => _pickImage(ImageSource.camera)
+              : null,
+          icon: const Icon(Icons.camera_alt_outlined, size: 18),
+          label: Text(
+            _selectedFile == null ? 'Ambil Foto' : 'Ambil Ulang Foto',
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: AppColors.primary,
+            side: const BorderSide(color: AppColors.primary),
+            padding: const EdgeInsets.symmetric(vertical: 11),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
             ),
           ),
         ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: OutlinedButton.icon(
-            onPressed: widget.enabled ? () => _pickImage(ImageSource.gallery) : null,
-            icon: const Icon(Icons.photo_library_outlined, size: 18),
-            label: const Text(
-              'Galeri',
-              style: TextStyle(fontWeight: FontWeight.w600),
-            ),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: AppColors.primary,
-              side: const BorderSide(color: AppColors.primary),
-              padding: const EdgeInsets.symmetric(vertical: 11),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: widget.enabled
+              ? () => _pickImage(ImageSource.gallery)
+              : null,
+          icon: const Icon(Icons.photo_library_outlined, size: 18),
+          label: Text(
+            _selectedFile == null ? 'Pilih dari Galeri' : 'Ganti dari Galeri',
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: AppColors.primary,
+            side: const BorderSide(color: AppColors.primary),
+            padding: const EdgeInsets.symmetric(vertical: 11),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
             ),
           ),
         ),

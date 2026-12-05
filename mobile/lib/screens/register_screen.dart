@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import '../core/constants/api_constants.dart';
 import '../core/constants/app_colors.dart';
 import '../core/services/api_service.dart';
-import 'event_list_screen.dart';
+import 'main_navigation_screen.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -58,7 +58,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       );
       Navigator.pushAndRemoveUntil(
         context,
-        MaterialPageRoute(builder: (context) => const EventListScreen()),
+        MaterialPageRoute(builder: (context) => const MainNavigationScreen()),
         (route) => false,
       );
     } else {
@@ -243,7 +243,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           if (val == null || val.trim().isEmpty) {
                             return 'Email wajib diisi';
                           }
-                          if (!val.contains('@')) {
+                          if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(val.trim())) {
                             return 'Format email tidak valid';
                           }
                           return null;

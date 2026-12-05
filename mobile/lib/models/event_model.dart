@@ -56,6 +56,12 @@ class EventModel {
     );
   }
 
+  String get statusLabel => switch (status) {
+    'aktif' => 'Aktif',
+    'selesai' => 'Selesai',
+    _ => 'Draft',
+  };
+
   Map<String, dynamic> toJson() {
     return {
       'id_event': idEvent,
