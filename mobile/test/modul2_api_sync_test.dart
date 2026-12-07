@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:spontan/core/constants/api_constants.dart';
 import 'package:spontan/core/services/api_service.dart';
 import 'package:spontan/models/app_constants.dart';
@@ -327,6 +328,65 @@ void main() {
       expect(items.length, 1);
       expect(items.first.id, 'KB-OFF-1');
       await repo.delete('KB-OFF-1');
+    });
+
+    test('KebutuhanRepository & ProposalRepository menyimpan data secara persisten di SharedPreferences', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+
+      final kebutuhanRepo = KebutuhanRepository();
+      await kebutuhanRepo.initLocalStorage(prefs: prefs);
+      await kebutuhanRepo.add(
+        KebutuhanModel(
+          id: 'KB-LOCAL-1',
+          eventId: '501',
+          jenis: AppConstants.jenisKebutuhanDana,
+          deskripsi: 'Dana Publikasi Lokal',
+          nilai: 900000,
+        ),
+      );
+
+      final proposalRepo = ProposalRepository.instance;
+      final snapshot = List<ProposalModel>.from(await proposalRepo.getAll());
+      await proposalRepo.initLocalStorage(prefs: prefs);
+      await proposalRepo.add(
+        ProposalModel(
+          id: 'PROP-LOCAL-1',
+          eventId: '501',
+          sponsorId: 'SPON-001',
+          sponsorName: 'PT Telkom Indonesia',
+          eventName: 'Tech Day Unand',
+          isiProposal: 'Proposal uji persistensi lokal ke SharedPreferences.',
+          status: AppConstants.statusProposalDraft,
+        ),
+      );
+
+      final notifRepo = NotificationRepository.instance;
+      await notifRepo.initLocalStorage(prefs: prefs);
+      notifRepo.addNotification(
+        title: 'Uji Lokal',
+        message: 'Notifikasi tersimpan di perangkat.',
+        type: 'submitted',
+      );
+
+      // Verifikasi data tersimpan di SharedPreferences dan dapat dimuat kembali
+      expect(prefs.getString('spontan_local_kebutuhan_v1'), contains('KB-LOCAL-1'));
+      expect(prefs.getString('spontan_local_proposals_v1'), contains('PROP-LOCAL-1'));
+      expect(prefs.getString('spontan_local_notifications_v1'), contains('Uji Lokal'));
+
+      // Simulasi muat ulang setelah restart aplikasi
+      await kebutuhanRepo.initLocalStorage(prefs: prefs);
+      final reloadedKebutuhan = await kebutuhanRepo.getByEvent('501');
+      expect(reloadedKebutuhan.any((k) => k.id == 'KB-LOCAL-1'), isTrue);
+
+      await proposalRepo.initLocalStorage(prefs: prefs);
+      expect(await proposalRepo.getById('PROP-LOCAL-1'), isNotNull);
+
+      // Bersihkan state agar tidak memengaruhi test lain
+      await kebutuhanRepo.delete('KB-LOCAL-1');
+      await proposalRepo.refreshProposalStatuses(apiFetcher: () async => snapshot);
+      notifRepo.resetSession();
     });
   });
 }

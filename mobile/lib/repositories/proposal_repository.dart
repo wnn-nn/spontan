@@ -1,3 +1,8 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
 import '../core/services/api_service.dart';
 import '../core/services/auth_storage.dart';
 import '../models/app_constants.dart';
@@ -20,6 +25,8 @@ class ProposalRepository {
     _initDefaultProposals();
   }
 
+  static const String _storageKey = 'spontan_local_proposals_v1';
+
   /// Penyimpanan in-memory seluruh proposal.
   final List<ProposalModel> _items = [];
 
@@ -30,12 +37,54 @@ class ProposalRepository {
   bool lastSyncUsedFallback = false;
 
   int _sessionRevision = 0;
+  SharedPreferences? _prefs;
+
+  /// Memuat data proposal yang tersimpan secara lokal di perangkat (database/storage lokal).
+  Future<void> initLocalStorage({SharedPreferences? prefs}) async {
+    try {
+      _prefs = prefs ??
+          await SharedPreferences.getInstance()
+              .timeout(const Duration(milliseconds: 400));
+      final raw = _prefs?.getString(_storageKey);
+      if (raw != null && raw.isNotEmpty) {
+        final decoded = jsonDecode(raw) as List<dynamic>;
+        _items
+          ..clear()
+          ..addAll(
+            decoded.map((e) => ProposalModel.fromJson(e as Map<String, dynamic>)),
+          );
+      }
+    } catch (_) {
+      // Abaikan jika SharedPreferences belum tersedia di lingkungan test
+    }
+  }
+
+  Future<void> _persistToLocal() async {
+    final prefs = _prefs;
+    if (prefs == null) return;
+    try {
+      await prefs.setString(
+        _storageKey,
+        jsonEncode(_items.map((e) => e.toJson()).toList()),
+      );
+    } catch (_) {}
+  }
 
   void resetSession() {
     _sessionRevision++;
     _items.clear();
     lastStatusChanges.clear();
     lastSyncUsedFallback = false;
+    unawaited(_clearLocalStorage());
+  }
+
+  Future<void> _clearLocalStorage() async {
+    try {
+      final prefs = _prefs;
+      if (prefs != null) {
+        await prefs.remove(_storageKey);
+      }
+    } catch (_) {}
   }
 
   String? _tryGetToken() => AuthStorage.cachedToken;
@@ -175,6 +224,7 @@ class ProposalRepository {
       }
     }
     _items.add(toStore);
+    await _persistToLocal();
     if (toStore.status == AppConstants.statusProposalPending) {
       NotificationRepository.instance.notifyProposalSubmitted(toStore);
     }
@@ -197,6 +247,7 @@ class ProposalRepository {
       }
     }
     _items[index] = updated;
+    await _persistToLocal();
   }
 
   // ── Delete ─────────────────────────────────────────────────────────────────
@@ -211,6 +262,7 @@ class ProposalRepository {
       }
     }
     _items.removeWhere((p) => p.id == id);
+    await _persistToLocal();
   }
 
   // ── Submit ─────────────────────────────────────────────────────────────────
@@ -245,6 +297,7 @@ class ProposalRepository {
     }
 
     _items[index] = submitted;
+    await _persistToLocal();
     NotificationRepository.instance.notifyProposalSubmitted(submitted);
   }
 
@@ -287,6 +340,7 @@ class ProposalRepository {
     }
 
     _items[index] = updated;
+    await _persistToLocal();
     return updated;
   }
 
@@ -351,6 +405,7 @@ class ProposalRepository {
         ..clear()
         ..addAll(remoteList);
       lastSyncUsedFallback = false;
+      await _persistToLocal();
     } catch (_) {
       if (revision != _sessionRevision) return [];
       // NFR-06: API offline -> pertahankan data lokal terakhir tanpa crash
