@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'core/constants/api_constants.dart';
 import 'core/constants/app_colors.dart';
 import 'core/services/auth_storage.dart';
+import 'repositories/kebutuhan_repository.dart';
+import 'repositories/notification_repository.dart';
+import 'repositories/proposal_repository.dart';
 import 'routes/route_generator.dart';
 import 'screens/login_screen.dart';
 import 'screens/session_start_screen.dart';
@@ -15,6 +18,11 @@ void main() async {
   // Periksa apakah token autentikasi sudah tersimpan
   final token = await AuthStorage.getToken();
   final isLoggedIn = token != null && token.isNotEmpty;
+
+  // Muat data lokal persisten (kebutuhan, proposal, notifikasi) untuk dukungan offline & sinkronisasi
+  await KebutuhanRepository().initLocalStorage();
+  await ProposalRepository.instance.initLocalStorage();
+  await NotificationRepository.instance.initLocalStorage();
 
   runApp(SpontanApp(isLoggedIn: isLoggedIn));
 }

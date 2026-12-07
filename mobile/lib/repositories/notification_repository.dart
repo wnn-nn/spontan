@@ -1,10 +1,15 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/app_constants.dart';
 import '../models/proposal_model.dart';
 
-/// Penyimpanan notifikasi in-memory untuk modul lintas fitur (FR-M2 & PRD §2.9).
+/// Penyimpanan notifikasi in-memory + cache lokal persisten untuk modul lintas fitur (FR-M2 & PRD §2.9).
 class NotificationRepository {
+  static const String _storageKey = 'spontan_local_notifications_v1';
   static final NotificationRepository _instance = NotificationRepository._internal();
   static NotificationRepository get instance => _instance;
 
@@ -13,6 +18,8 @@ class NotificationRepository {
   NotificationRepository._internal() {
     notifications.value = _defaultNotifications();
   }
+
+  SharedPreferences? _prefs;
 
   final ValueNotifier<List<Map<String, dynamic>>> notifications =
       ValueNotifier<List<Map<String, dynamic>>>(const []);
@@ -52,8 +59,40 @@ class NotificationRepository {
         },
       ];
 
+  Future<void> initLocalStorage({SharedPreferences? prefs}) async {
+    try {
+      _prefs = prefs ??
+          await SharedPreferences.getInstance()
+              .timeout(const Duration(milliseconds: 400));
+      final raw = _prefs?.getString(_storageKey);
+      if (raw != null && raw.isNotEmpty) {
+        final decoded = jsonDecode(raw) as List<dynamic>;
+        notifications.value =
+            decoded.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _persistToLocal() async {
+    final prefs = _prefs;
+    if (prefs == null) return;
+    try {
+      await prefs.setString(_storageKey, jsonEncode(notifications.value));
+    } catch (_) {}
+  }
+
   void resetSession() {
     notifications.value = _defaultNotifications();
+    unawaited(_clearLocalStorage());
+  }
+
+  Future<void> _clearLocalStorage() async {
+    try {
+      final prefs = _prefs;
+      if (prefs != null) {
+        await prefs.remove(_storageKey);
+      }
+    } catch (_) {}
   }
 
   void addNotification({
@@ -72,6 +111,7 @@ class NotificationRepository {
       },
       ...notifications.value,
     ];
+    unawaited(_persistToLocal());
   }
 
   void notifyProposalSubmitted(ProposalModel proposal) {

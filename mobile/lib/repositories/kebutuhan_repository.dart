@@ -1,3 +1,8 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
 import '../core/services/api_service.dart';
 import '../core/services/auth_storage.dart';
 import '../models/kebutuhan_model.dart';
@@ -18,6 +23,9 @@ class KebutuhanRepository {
 
   KebutuhanRepository._internal();
 
+  static const String _storageKey = 'spontan_local_kebutuhan_v1';
+  static const String _seededKey = 'spontan_local_kebutuhan_seeded_v1';
+
   /// Penyimpanan in-memory seluruh kebutuhan.
   final List<KebutuhanModel> _items = [];
 
@@ -25,13 +33,64 @@ class KebutuhanRepository {
   final Set<String> _seededEventIds = {};
 
   int _sessionRevision = 0;
+  SharedPreferences? _prefs;
+
+  /// Memuat data kebutuhan yang tersimpan secara lokal di perangkat (database/storage lokal).
+  Future<void> initLocalStorage({SharedPreferences? prefs}) async {
+    try {
+      _prefs = prefs ??
+          await SharedPreferences.getInstance()
+              .timeout(const Duration(milliseconds: 400));
+      final rawItems = _prefs?.getString(_storageKey);
+      if (rawItems != null && rawItems.isNotEmpty) {
+        final decoded = jsonDecode(rawItems) as List<dynamic>;
+        _items
+          ..clear()
+          ..addAll(
+            decoded.map((e) => KebutuhanModel.fromJson(e as Map<String, dynamic>)),
+          );
+      }
+      final rawSeeded = _prefs?.getStringList(_seededKey);
+      if (rawSeeded != null) {
+        _seededEventIds
+          ..clear()
+          ..addAll(rawSeeded);
+      }
+    } catch (_) {
+      // Abaikan jika SharedPreferences belum tersedia di lingkungan test
+    }
+  }
+
+  Future<void> _persistToLocal() async {
+    final prefs = _prefs;
+    if (prefs == null) return;
+    try {
+      await prefs.setString(
+        _storageKey,
+        jsonEncode(_items.map((e) => e.toJson()).toList()),
+      );
+      await prefs.setStringList(_seededKey, _seededEventIds.toList());
+    } catch (_) {
+      // Abaikan kegagalan persistence di lingkungan unit test tanpa channel
+    }
+  }
 
   void resetSession() {
     _sessionRevision++;
     _items.clear();
     _seededEventIds.clear();
+    unawaited(_clearLocalStorage());
   }
 
+  Future<void> _clearLocalStorage() async {
+    try {
+      final prefs = _prefs;
+      if (prefs != null) {
+        await prefs.remove(_storageKey);
+        await prefs.remove(_seededKey);
+      }
+    } catch (_) {}
+  }
 
   /// Mengisi data awal demo satu kali untuk [eventId] jika belum pernah di-seed.
   Future<void> seedDemoIfNeeded(
@@ -44,6 +103,7 @@ class KebutuhanRepository {
     if (existing.isEmpty) {
       _items.addAll(defaults);
     }
+    await _persistToLocal();
   }
 
   // ── Read ───────────────────────────────────────────────────────────────────
@@ -67,6 +127,7 @@ class KebutuhanRepository {
         if (revision != _sessionRevision) return [];
         _items.removeWhere((k) => k.eventId == eventId);
         _items.addAll(remote);
+        await _persistToLocal();
       } catch (_) {
         // Fallback aman ke penyimpanan lokal jika backend belum aktif
       }
@@ -84,17 +145,19 @@ class KebutuhanRepository {
 
   // ── Create ─────────────────────────────────────────────────────────────────
 
-  /// Menambahkan [kebutuhan] baru ke repository dan menyinkronkannya ke API bila login.
+  /// Menambahkan [kebutuhan] baru ke repository, menyimpan ke cache lokal perangkat,
+  /// dan menyinkronkannya ke API bila login.
   Future<void> add(KebutuhanModel kebutuhan) async {
     KebutuhanModel toStore = kebutuhan;
     if (_hasAuthToken && _isServerId(kebutuhan.eventId)) {
       try {
         toStore = await ApiService.createKebutuhan(kebutuhan);
       } catch (_) {
-        // Fallback aman ke memori lokal bila backend offline
+        // Fallback aman ke memori & storage lokal bila backend offline
       }
     }
     _items.add(toStore);
+    await _persistToLocal();
   }
 
   // ── Update ─────────────────────────────────────────────────────────────────
@@ -116,6 +179,7 @@ class KebutuhanRepository {
       }
     }
     _items[index] = updated;
+    await _persistToLocal();
   }
 
   // ── Delete ─────────────────────────────────────────────────────────────────
@@ -132,5 +196,6 @@ class KebutuhanRepository {
       }
     }
     _items.removeWhere((k) => k.id == id);
+    await _persistToLocal();
   }
 }
