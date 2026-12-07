@@ -1,43 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../core/constants/app_colors.dart';
+import '../repositories/notification_repository.dart';
 
 class NotificationScreen extends StatelessWidget {
   const NotificationScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final notifications = [
-      {
-        'title': 'Proposal Diterima!',
-        'message': 'PT Telkom Indonesia telah menyetujui proposal untuk event "Seminar Teknologi Kampus".',
-        'time': '10 menit yang lalu',
-        'type': 'accepted',
-        'isUnread': true,
-      },
-      {
-        'title': 'Proposal Diterima!',
-        'message': 'Bank Nagari menyetujui permohonan sponsor Dana kategori Silver.',
-        'time': '2 jam yang lalu',
-        'type': 'accepted',
-        'isUnread': true,
-      },
-      {
-        'title': 'Pengingat Deadline H-7',
-        'message': 'Event "Seminar Teknologi Kampus" akan berlangsung dalam 7 hari. Segera konfirmasi kebutuhan logistik.',
-        'time': '1 hari yang lalu',
-        'type': 'reminder',
-        'isUnread': false,
-      },
-      {
-        'title': 'Rekomendasi Sponsor Baru',
-        'message': 'Ditemukan 3 sponsor dengan kecocokan tinggi (>75%) untuk event "Festival Budaya Nusantara".',
-        'time': '2 hari yang lalu',
-        'type': 'matching',
-        'isUnread': false,
-      },
-    ];
-
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
@@ -53,32 +23,42 @@ class NotificationScreen extends StatelessWidget {
           ),
         ),
       ),
-      body: ListView.separated(
-        padding: const EdgeInsets.all(16),
-        itemCount: notifications.length,
-        separatorBuilder: (context, index) => const SizedBox(height: 10),
-        itemBuilder: (context, index) {
-          final notif = notifications[index];
-          final isUnread = notif['isUnread'] as bool;
-          final type = notif['type'] as String;
+      body: ValueListenableBuilder<List<Map<String, dynamic>>>(
+        valueListenable: NotificationRepository.instance.notifications,
+        builder: (context, notifications, _) => ListView.separated(
+          padding: const EdgeInsets.all(16),
+          itemCount: notifications.length,
+          separatorBuilder: (context, index) => const SizedBox(height: 10),
+          itemBuilder: (context, index) {
+            final notif = notifications[index];
+            final isUnread = notif['isUnread'] as bool? ?? false;
+            final type = notif['type'] as String? ?? 'matching';
 
-          IconData icon;
-          Color iconColor;
-          Color iconBg;
+            IconData icon;
+            Color iconColor;
+            Color iconBg;
 
-          if (type == 'accepted') {
-            icon = Icons.check_circle_rounded;
-            iconColor = const Color(0xFF059669);
-            iconBg = const Color(0xFFD1FAE5);
-          } else if (type == 'reminder') {
-            icon = Icons.access_time_filled_rounded;
-            iconColor = const Color(0xFFD97706);
-            iconBg = const Color(0xFFFEF3C7);
-          } else {
-            icon = Icons.auto_awesome_rounded;
-            iconColor = AppColors.primary;
-            iconBg = AppColors.primaryLight;
-          }
+            if (type == 'accepted') {
+              icon = Icons.check_circle_rounded;
+              iconColor = const Color(0xFF059669);
+              iconBg = const Color(0xFFD1FAE5);
+            } else if (type == 'rejected') {
+              icon = Icons.cancel_rounded;
+              iconColor = const Color(0xFFDC2626);
+              iconBg = const Color(0xFFFEE2E2);
+            } else if (type == 'submitted') {
+              icon = Icons.send_rounded;
+              iconColor = AppColors.primary;
+              iconBg = AppColors.primaryLight;
+            } else if (type == 'reminder') {
+              icon = Icons.access_time_filled_rounded;
+              iconColor = const Color(0xFFD97706);
+              iconBg = const Color(0xFFFEF3C7);
+            } else {
+              icon = Icons.auto_awesome_rounded;
+              iconColor = AppColors.primary;
+              iconBg = AppColors.primaryLight;
+            }
 
           return Container(
             padding: const EdgeInsets.all(14),
@@ -148,6 +128,7 @@ class NotificationScreen extends StatelessWidget {
             ),
           );
         },
+        ),
       ),
     );
   }

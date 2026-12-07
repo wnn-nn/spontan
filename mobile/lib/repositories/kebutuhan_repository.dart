@@ -75,13 +75,26 @@ class KebutuhanRepository {
     return _items.where((k) => k.eventId == eventId).toList();
   }
 
+  bool get _hasAuthToken {
+    final token = AuthStorage.cachedToken;
+    return token != null && token.isNotEmpty;
+  }
+
+  bool _isServerId(String id) => int.tryParse(id.trim()) != null;
+
   // ── Create ─────────────────────────────────────────────────────────────────
 
-  /// Menambahkan [kebutuhan] baru ke repository.
-  ///
-  /// Kebutuhan yang ditambahkan akan tersimpan di memori hingga sesi berakhir.
+  /// Menambahkan [kebutuhan] baru ke repository dan menyinkronkannya ke API bila login.
   Future<void> add(KebutuhanModel kebutuhan) async {
-    _items.add(kebutuhan);
+    KebutuhanModel toStore = kebutuhan;
+    if (_hasAuthToken && _isServerId(kebutuhan.eventId)) {
+      try {
+        toStore = await ApiService.createKebutuhan(kebutuhan);
+      } catch (_) {
+        // Fallback aman ke memori lokal bila backend offline
+      }
+    }
+    _items.add(toStore);
   }
 
   // ── Update ─────────────────────────────────────────────────────────────────
@@ -94,7 +107,15 @@ class KebutuhanRepository {
     if (index == -1) {
       throw ArgumentError('Kebutuhan dengan id "${kebutuhan.id}" tidak ditemukan.');
     }
-    _items[index] = kebutuhan;
+    KebutuhanModel updated = kebutuhan;
+    if (_hasAuthToken && _isServerId(kebutuhan.id)) {
+      try {
+        updated = await ApiService.updateKebutuhan(kebutuhan);
+      } catch (_) {
+        // Pertahankan pembaruan lokal bila backend offline
+      }
+    }
+    _items[index] = updated;
   }
 
   // ── Delete ─────────────────────────────────────────────────────────────────
@@ -103,6 +124,13 @@ class KebutuhanRepository {
   ///
   /// Tidak melakukan apa-apa jika ID tidak ditemukan (idempotent).
   Future<void> delete(String id) async {
+    if (_hasAuthToken && _isServerId(id)) {
+      try {
+        await ApiService.deleteKebutuhan(id);
+      } catch (_) {
+        // Tetap hapus dari cache lokal bila backend offline
+      }
+    }
     _items.removeWhere((k) => k.id == id);
   }
 }

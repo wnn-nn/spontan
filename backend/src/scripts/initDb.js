@@ -77,6 +77,46 @@ async function initDatabase() {
     `);
     console.log('[InitDB] Tabel `event_target_audiences` siap.');
 
+    // 5. Buat Tabel kebutuhan_sponsorship (Modul 2)
+    await connection.query(`
+      CREATE TABLE IF NOT EXISTS kebutuhan_sponsorship (
+        id_kebutuhan INT AUTO_INCREMENT PRIMARY KEY,
+        id_event INT NOT NULL,
+        jenis_kebutuhan ENUM('Dana', 'Barang', 'Media Partner', 'Lainnya') NOT NULL,
+        deskripsi VARCHAR(255) NOT NULL,
+        nilai_estimasi DECIMAL(15, 2) NOT NULL DEFAULT 0,
+        satuan_keterangan VARCHAR(100) NULL,
+        status ENUM('Terbuka', 'Terpenuhi') DEFAULT 'Terbuka',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (id_event) REFERENCES events(id_event) ON DELETE CASCADE
+      ) ENGINE=InnoDB;
+    `);
+    console.log('[InitDB] Tabel `kebutuhan_sponsorship` siap.');
+
+    // 6. Buat Tabel proposals (Modul 2 & 3, sekaligus sumber status proposal untuk Modul 1)
+    await connection.query(`
+      CREATE TABLE IF NOT EXISTS proposals (
+        id_proposal INT AUTO_INCREMENT PRIMARY KEY,
+        id_event INT NOT NULL,
+        id_sponsor VARCHAR(50) NOT NULL,
+        sponsor_name VARCHAR(150) NULL,
+        event_name VARCHAR(150) NULL,
+        jenis_kebutuhan VARCHAR(100) NULL,
+        id_pengirim INT NOT NULL,
+        isi_proposal TEXT NOT NULL,
+        file_dokumen VARCHAR(255) NULL,
+        status ENUM('draft', 'pending', 'accepted', 'rejected', 'cancelled') DEFAULT 'draft',
+        alasan_pembatalan TEXT NULL DEFAULT NULL,
+        catatan_sponsor TEXT NULL DEFAULT NULL,
+        tanggal_kirim DATETIME NULL,
+        status_diperbarui_pada DATETIME NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (id_event) REFERENCES events(id_event) ON DELETE CASCADE,
+        FOREIGN KEY (id_pengirim) REFERENCES users(id_user) ON DELETE CASCADE
+      ) ENGINE=InnoDB;
+    `);
+    console.log('[InitDB] Tabel `proposals` siap.');
+
     // 5. Seed Test User jika belum ada
     const [existing] = await connection.query('SELECT id_user FROM users WHERE email = ?', ['dhyva@student.unand.ac.id']);
     if (existing.length === 0) {
