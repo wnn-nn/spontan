@@ -5,7 +5,10 @@ require('dotenv').config();
 const authRoutes = require('./routes/authRoutes');
 const referenceRoutes = require('./routes/referenceRoutes');
 const eventRoutes = require('./routes/eventRoutes');
+const kebutuhanRoutes = require('./routes/kebutuhanRoutes');
+const proposalRoutes = require('./routes/proposalRoutes');
 const { posterDirectory } = require('./middleware/eventPosterUpload');
+const { proposalDirectory } = require('./middleware/proposalDocumentUpload');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -30,6 +33,8 @@ app.get('/', (req, res) => {
       health: '/api/health',
       auth: '/api/auth',
       events: '/api/events',
+      kebutuhan: '/api/kebutuhan',
+      proposals: '/api/proposals',
       referenceData: '/api/reference-data'
     }
   });
@@ -81,7 +86,14 @@ app.get('/api/debug/db', async (req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/reference-data', referenceRoutes);
 app.use('/api/events', eventRoutes);
+app.use('/api/kebutuhan', kebutuhanRoutes);
+app.use('/api/proposals', proposalRoutes);
 app.use('/api/event-posters', express.static(posterDirectory, {
+  index: false,
+  redirect: false,
+  setHeaders: (res) => res.setHeader('X-Content-Type-Options', 'nosniff'),
+}));
+app.use('/api/proposal-documents', express.static(proposalDirectory, {
   index: false,
   redirect: false,
   setHeaders: (res) => res.setHeader('X-Content-Type-Options', 'nosniff'),

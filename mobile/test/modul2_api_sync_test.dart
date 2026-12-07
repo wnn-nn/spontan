@@ -10,6 +10,7 @@ import 'package:spontan/models/app_constants.dart';
 import 'package:spontan/models/kebutuhan_model.dart';
 import 'package:spontan/models/proposal_model.dart';
 import 'package:spontan/repositories/kebutuhan_repository.dart';
+import 'package:spontan/repositories/notification_repository.dart';
 import 'package:spontan/repositories/proposal_repository.dart';
 
 void main() {
@@ -259,6 +260,8 @@ void main() {
       );
       await repo.add(testPending);
 
+      final notifCountBefore = NotificationRepository.instance.notifications.value.length;
+
       final notified = <ProposalModel>[];
       final synced = await repo.refreshProposalStatuses(
         apiFetcher: () async => [
@@ -275,6 +278,15 @@ void main() {
       expect(repo.lastStatusChanges.length, 1);
       expect(repo.lastStatusChanges.first.id, 'PROP-SYNC-1');
       expect(notified.length, 1);
+      expect(
+        NotificationRepository.instance.notifications.value.length,
+        notifCountBefore + 1,
+      );
+      expect(
+        NotificationRepository.instance.notifications.value.first['type'],
+        'accepted',
+      );
+      NotificationRepository.instance.resetSession();
       expect(
         synced.firstWhere((p) => p.id == 'PROP-SYNC-1').status,
         AppConstants.statusProposalAccepted,

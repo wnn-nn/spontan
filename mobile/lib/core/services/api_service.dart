@@ -55,6 +55,7 @@ class ApiService {
     try {
       final url = Uri.parse(urlString);
       final headers = await _getHeaders(withAuth: true);
+      final requestToken = AuthStorage.cachedToken;
       final encodedBody = body != null ? jsonEncode(body) : null;
 
       late http.Response response;
@@ -86,7 +87,13 @@ class ApiService {
       }
 
       if (response.statusCode == 401) {
-        throw Exception('Sesi login telah berakhir. Silakan login kembali.');
+        if (requestToken != null) {
+          AuthStorage.reportExpired(requestToken);
+        }
+        throw const ApiFailure(
+          'Sesi telah berakhir. Silakan masuk kembali.',
+          statusCode: 401,
+        );
       }
 
       final decoded = response.body.isNotEmpty
@@ -98,21 +105,106 @@ class ApiService {
           decoded['success'] != false) {
         return decoded['data'];
       }
-      throw Exception(decoded['message'] ?? 'Permintaan ke server gagal.');
+      throw ApiFailure(
+        decoded['message']?.toString() ?? 'Permintaan ke server gagal.',
+        statusCode: response.statusCode,
+      );
+    } on ApiFailure {
+      rethrow;
+    } on http.ClientException {
+      throw const ApiFailure('Server tidak dapat dihubungi. Periksa koneksi Anda.');
     } on SocketException {
-      throw Exception(
-        'Server backend tidak dapat dihubungi (${ApiConstants.baseUrl}).',
-      );
+      throw const ApiFailure('Server tidak dapat dihubungi. Periksa koneksi Anda.');
     } on TimeoutException {
-      throw Exception(
-        'Koneksi timeout ke server backend (${ApiConstants.baseUrl}).',
-      );
-    } catch (e) {
-      throw Exception(e.toString().replaceAll('Exception: ', ''));
+      throw const ApiFailure('Waktu koneksi habis. Silakan coba lagi.');
+    } on FormatException {
+      throw const ApiFailure('Respons server tidak valid.');
     } finally {
       if (shouldCloseClient) {
         httpClient.close();
       }
+    }
+  }
+
+  /// Mengirim proposal dengan multipart file PDF bila file lokal tersedia, atau JSON biasa.
+  static Future<ProposalModel> _sendProposalWithOptionalFile({
+    required String method,
+    required String urlString,
+    required ProposalModel proposal,
+    http.Client? client,
+  }) async {
+    final docPath = proposal.fileDokumen?.trim();
+    final hasLocalPdf = client == null &&
+        docPath != null &&
+        docPath.toLowerCase().endsWith('.pdf') &&
+        File(docPath).existsSync();
+
+    if (!hasLocalPdf) {
+      final data = await _sendModul2Request(
+        method: method,
+        urlString: urlString,
+        body: proposal.toJson(),
+        client: client,
+      );
+      return ProposalModel.fromJson(data as Map<String, dynamic>);
+    }
+
+    final httpClient = http.Client();
+    final requestToken = AuthStorage.cachedToken;
+    try {
+      final headers = await _getHeaders(withAuth: true);
+      headers.remove('Content-Type');
+      final request = http.MultipartRequest(method, Uri.parse(urlString))
+        ..headers.addAll(headers)
+        ..fields['event_id'] = proposal.eventId
+        ..fields['sponsor_id'] = proposal.sponsorId
+        ..fields['isi_proposal'] = proposal.isiProposal
+        ..fields['status'] = proposal.status;
+      if (proposal.sponsorName != null) {
+        request.fields['sponsor_name'] = proposal.sponsorName!;
+      }
+      if (proposal.eventName != null) {
+        request.fields['event_name'] = proposal.eventName!;
+      }
+      if (proposal.jenisKebutuhan != null) {
+        request.fields['jenis_kebutuhan'] = proposal.jenisKebutuhan!;
+      }
+      request.files.add(await http.MultipartFile.fromPath('proposal_file', docPath));
+
+      final response = await http.Response.fromStream(
+        await httpClient.send(request),
+      ).timeout(const Duration(seconds: 60));
+
+      if (response.statusCode == 401) {
+        if (requestToken != null) AuthStorage.reportExpired(requestToken);
+        throw const ApiFailure(
+          'Sesi telah berakhir. Silakan masuk kembali.',
+          statusCode: 401,
+        );
+      }
+
+      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode >= 200 &&
+          response.statusCode < 300 &&
+          decoded['success'] == true) {
+        return ProposalModel.fromJson(decoded['data'] as Map<String, dynamic>);
+      }
+      throw ApiFailure(
+        decoded['message']?.toString() ?? 'Gagal mengunggah proposal.',
+        statusCode: response.statusCode,
+      );
+    } on ApiFailure {
+      rethrow;
+    } on http.ClientException {
+      throw const ApiFailure('Server tidak dapat dihubungi. Periksa koneksi Anda.');
+    } on SocketException {
+      throw const ApiFailure('Server tidak dapat dihubungi. Periksa koneksi Anda.');
+    } on TimeoutException {
+      throw const ApiFailure('Waktu koneksi habis. Silakan coba lagi.');
+    } on FormatException {
+      throw const ApiFailure('Respons server tidak valid.');
+    } finally {
+      httpClient.close();
     }
   }
 
@@ -471,13 +563,12 @@ class ApiService {
     ProposalModel proposal, {
     http.Client? client,
   }) async {
-    final data = await _sendModul2Request(
+    return _sendProposalWithOptionalFile(
       method: 'POST',
       urlString: ApiConstants.proposals,
-      body: proposal.toJson(),
+      proposal: proposal,
       client: client,
     );
-    return ProposalModel.fromJson(data as Map<String, dynamic>);
   }
 
   // 13. Modul 2 - Proposals: PUT /api/proposals/:id
@@ -485,13 +576,12 @@ class ApiService {
     ProposalModel proposal, {
     http.Client? client,
   }) async {
-    final data = await _sendModul2Request(
+    return _sendProposalWithOptionalFile(
       method: 'PUT',
       urlString: '${ApiConstants.proposals}/${proposal.id}',
-      body: proposal.toJson(),
+      proposal: proposal,
       client: client,
     );
-    return ProposalModel.fromJson(data as Map<String, dynamic>);
   }
 
   // 14. Modul 2 - Proposals: PATCH /api/proposals/:id/submit

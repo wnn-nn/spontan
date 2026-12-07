@@ -2,6 +2,7 @@ import '../core/services/api_service.dart';
 import '../core/services/auth_storage.dart';
 import '../models/app_constants.dart';
 import '../models/proposal_model.dart';
+import 'notification_repository.dart';
 
 /// Repository in-memory untuk mengelola data [ProposalModel] (PRD v1.1 §1.6 & §2.9).
 ///
@@ -38,6 +39,13 @@ class ProposalRepository {
   }
 
   String? _tryGetToken() => AuthStorage.cachedToken;
+
+  bool get _hasAuthToken {
+    final token = _tryGetToken();
+    return token != null && token.isNotEmpty;
+  }
+
+  bool _isServerId(String id) => int.tryParse(id.trim()) != null;
 
   void _initDefaultProposals() {
     _items.addAll([
@@ -156,9 +164,20 @@ class ProposalRepository {
 
   // ── Create ─────────────────────────────────────────────────────────────────
 
-  /// Menambahkan [proposal] baru ke repository.
+  /// Menambahkan [proposal] baru ke repository dan menyinkronkannya ke API bila login.
   Future<void> add(ProposalModel proposal) async {
-    _items.add(proposal);
+    ProposalModel toStore = proposal;
+    if (_hasAuthToken && _isServerId(proposal.eventId)) {
+      try {
+        toStore = await ApiService.createProposal(proposal);
+      } catch (_) {
+        // Fallback aman ke memori lokal bila backend offline
+      }
+    }
+    _items.add(toStore);
+    if (toStore.status == AppConstants.statusProposalPending) {
+      NotificationRepository.instance.notifyProposalSubmitted(toStore);
+    }
   }
 
   // ── Update ─────────────────────────────────────────────────────────────────
@@ -169,13 +188,28 @@ class ProposalRepository {
     if (index == -1) {
       throw ArgumentError('Proposal dengan id "${proposal.id}" tidak ditemukan.');
     }
-    _items[index] = proposal;
+    ProposalModel updated = proposal;
+    if (_hasAuthToken && _isServerId(proposal.id)) {
+      try {
+        updated = await ApiService.updateProposal(proposal);
+      } catch (_) {
+        // Fallback aman bila backend offline
+      }
+    }
+    _items[index] = updated;
   }
 
   // ── Delete ─────────────────────────────────────────────────────────────────
 
   /// Menghapus proposal berdasarkan [id] (khusus draft, FR-M2-04).
   Future<void> delete(String id) async {
+    if (_hasAuthToken && _isServerId(id)) {
+      try {
+        await ApiService.deleteProposal(id);
+      } catch (_) {
+        // Tetap hapus lokal bila backend offline
+      }
+    }
     _items.removeWhere((p) => p.id == id);
   }
 
@@ -196,11 +230,22 @@ class ProposalRepository {
       );
     }
 
-    _items[index] = proposal.copyWith(
+    ProposalModel submitted = proposal.copyWith(
       status: AppConstants.statusProposalPending,
       tanggalKirim: DateTime.now(),
       statusDiperbaruiPada: DateTime.now(),
     );
+
+    if (_hasAuthToken && _isServerId(id)) {
+      try {
+        submitted = await ApiService.submitProposal(id);
+      } catch (_) {
+        // Fallback aman bila backend offline
+      }
+    }
+
+    _items[index] = submitted;
+    NotificationRepository.instance.notifyProposalSubmitted(submitted);
   }
 
   // ── Pembatalan Proposal (FR-M3-03 & FR-M3-04) ──────────────────────────────
@@ -227,11 +272,19 @@ class ProposalRepository {
       );
     }
 
-    final updated = proposal.copyWith(
+    ProposalModel updated = proposal.copyWith(
       status: AppConstants.statusProposalCancelled,
       alasanPembatalan: trimmedAlasan,
       statusDiperbaruiPada: DateTime.now(),
     );
+
+    if (_hasAuthToken && _isServerId(id)) {
+      try {
+        updated = await ApiService.cancelProposal(id, trimmedAlasan);
+      } catch (_) {
+        // Fallback aman bila backend offline
+      }
+    }
 
     _items[index] = updated;
     return updated;
@@ -289,6 +342,7 @@ class ProposalRepository {
 
         if (wasPending && isFinalResponse) {
           lastStatusChanges.add(remote);
+          NotificationRepository.instance.notifyProposalStatusChanged(remote);
           onStatusChanged?.call(remote);
         }
       }

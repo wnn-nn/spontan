@@ -5,6 +5,7 @@ import '../models/event_model.dart';
 import '../models/matching_score_model.dart';
 import '../models/sponsor_model.dart';
 import '../repositories/sponsor_repository.dart';
+import 'form_proposal_screen.dart';
 
 /// Layar Detail Profil Sponsor dan Breakdown Skor Matching (PRD v1.1 §1.4, §1.5, §2.8, FR-M3-01, FR-M3-02).
 class SponsorDetailScreen extends StatefulWidget {
@@ -223,16 +224,15 @@ class _SponsorDetailScreenState extends State<SponsorDetailScreen> {
               foregroundColor: Colors.white,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             ),
-            onPressed: () {
+            onPressed: () async {
               Navigator.pop(ctx);
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(
-                    'Silakan gunakan form upload proposal untuk mengirimkan dokumen ke ${widget.sponsor.namaBrand}.',
+              await Navigator.push<bool>(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => FormProposalScreen(
+                    event: widget.event,
+                    sponsor: widget.sponsor,
                   ),
-                  backgroundColor: AppColors.primary,
-                  behavior: SnackBarBehavior.floating,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
               );
             },
