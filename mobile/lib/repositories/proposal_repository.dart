@@ -256,6 +256,17 @@ class ProposalRepository {
 
   /// Menambahkan [proposal] baru ke repository dan menyinkronkannya ke API bila login.
   Future<void> add(ProposalModel proposal) async {
+    final duplicate = await findActiveOrDraftForSponsor(
+      eventId: proposal.eventId,
+      sponsorId: proposal.sponsorId,
+      excludeProposalId: proposal.id,
+    );
+    if (duplicate != null) {
+      throw StateError(
+        'Proposal untuk sponsor ini pada event yang sama sudah ada (Status: ${duplicate.status}).',
+      );
+    }
+
     ProposalModel toStore = proposal;
     if (_hasAuthToken && _isServerId(proposal.eventId)) {
       try {
@@ -320,6 +331,18 @@ class ProposalRepository {
       throw ArgumentError(
         'Proposal tidak dapat dikirim karena statusnya bukan '
         '"${AppConstants.statusProposalDraft}". Status saat ini: "${proposal.status}".',
+      );
+    }
+
+    final duplicate = await findActiveOrDraftForSponsor(
+      eventId: proposal.eventId,
+      sponsorId: proposal.sponsorId,
+      excludeProposalId: proposal.id,
+      activeOnly: true,
+    );
+    if (duplicate != null) {
+      throw StateError(
+        'Proposal aktif untuk sponsor ini pada event yang sama sudah ada (Status: ${duplicate.status}).',
       );
     }
 
@@ -396,6 +419,25 @@ class ProposalRepository {
           (p.status == AppConstants.statusProposalPending ||
               p.status == AppConstants.statusProposalAccepted),
     );
+  }
+
+  /// Mencari proposal yang masih berjalan (Draft/Pending/Accepted) untuk pasangan
+  /// [eventId] dan [sponsorId] yang sama agar tidak terjadi pengajuan ganda.
+  Future<ProposalModel?> findActiveOrDraftForSponsor({
+    required String eventId,
+    required String sponsorId,
+    String? excludeProposalId,
+    bool activeOnly = false,
+  }) async {
+    for (final p in _items) {
+      if (excludeProposalId != null && p.id == excludeProposalId) continue;
+      if (p.eventId != eventId || p.sponsorId != sponsorId) continue;
+      final isBlocking = p.status == AppConstants.statusProposalPending ||
+          p.status == AppConstants.statusProposalAccepted ||
+          (!activeOnly && p.status == AppConstants.statusProposalDraft);
+      if (isBlocking) return p;
+    }
+    return null;
   }
 
   // ── Simulasi API Sync / Refresh (PRD §2.9) ──────────────────────────────────

@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
 
 import '../core/constants/app_colors.dart';
 import '../models/app_constants.dart';
 import '../models/proposal_model.dart';
 import '../repositories/proposal_repository.dart';
+import 'proposal_pdf_preview_screen.dart';
 
 /// Layar Detail Pelacakan Proposal dan Pembatalan Proposal (PRD v1.1 §1.6, §2.9, §3.2, FR-M3-03, FR-M3-04).
 class ProposalDetailScreen extends StatefulWidget {
@@ -718,6 +720,13 @@ class _ProposalDetailScreenState extends State<ProposalDetailScreen> {
   }
 
   Widget _buildDocumentAttachmentTile() {
+    final docRef = _proposal.fileDokumen?.trim() ?? '';
+    final hasDocument = docRef.isNotEmpty;
+    final fileName = hasDocument ? p.basename(docRef) : 'Belum ada dokumen PDF';
+    final subtitle = hasDocument
+        ? 'Dokumen PDF • Ketuk Buka untuk pratinjau'
+        : 'Dokumen belum dilampirkan pada proposal ini';
+
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -736,43 +745,66 @@ class _ProposalDetailScreenState extends State<ProposalDetailScreen> {
             child: const Icon(Icons.picture_as_pdf_rounded, color: Color(0xFF2563EB), size: 24),
           ),
           const SizedBox(width: 14),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Proposal_Kegiatan_Kampus.pdf',
+                  fileName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
+                  style: const TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.bold,
                     color: AppColors.textPrimary,
                   ),
                 ),
-                SizedBox(height: 2),
+                const SizedBox(height: 2),
                 Text(
-                  'Dokumen PDF • 2.4 MB',
-                  style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
                 ),
               ],
             ),
           ),
+          const SizedBox(width: 8),
           OutlinedButton(
             style: OutlinedButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-              side: const BorderSide(color: AppColors.primary),
+              side: BorderSide(
+                color: hasDocument ? AppColors.primary : AppColors.border,
+              ),
             ),
             onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Pratinjau dokumen proposal PDF.'),
-                  duration: Duration(seconds: 1),
+              if (!hasDocument) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Dokumen PDF belum dilampirkan pada proposal ini.'),
+                    duration: Duration(seconds: 2),
+                  ),
+                );
+                return;
+              }
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => ProposalPdfPreviewScreen(
+                    fileReference: docRef,
+                    title: 'Pratinjau $fileName',
+                  ),
                 ),
               );
             },
-            child: const Text('Buka', style: TextStyle(fontSize: 12, color: AppColors.primary)),
+            child: Text(
+              'Buka',
+              style: TextStyle(
+                fontSize: 12,
+                color: hasDocument ? AppColors.primary : AppColors.textSecondary,
+              ),
+            ),
           ),
         ],
       ),

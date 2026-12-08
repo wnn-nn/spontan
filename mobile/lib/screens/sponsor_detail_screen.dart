@@ -4,6 +4,7 @@ import '../core/constants/app_colors.dart';
 import '../models/event_model.dart';
 import '../models/matching_score_model.dart';
 import '../models/sponsor_model.dart';
+import '../repositories/proposal_repository.dart';
 import '../repositories/sponsor_repository.dart';
 import 'form_proposal_screen.dart';
 
@@ -157,7 +158,21 @@ class _SponsorDetailScreenState extends State<SponsorDetailScreen> {
     }
   }
 
-  void _handleAjukanProposal() {
+  Future<void> _handleAjukanProposal() async {
+    final existing = await ProposalRepository.instance.findActiveOrDraftForSponsor(
+      eventId: (widget.event?.idEvent ?? 1).toString(),
+      sponsorId: widget.sponsor.idSponsor,
+    );
+    if (!mounted) return;
+    if (existing != null) {
+      await FormProposalScreen.openForSponsor(
+        context,
+        event: widget.event,
+        sponsor: widget.sponsor,
+      );
+      return;
+    }
+
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(

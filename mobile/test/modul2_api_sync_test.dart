@@ -15,6 +15,7 @@ import 'package:spontan/models/proposal_model.dart';
 import 'package:spontan/repositories/kebutuhan_repository.dart';
 import 'package:spontan/repositories/notification_repository.dart';
 import 'package:spontan/repositories/proposal_repository.dart';
+import 'package:spontan/screens/proposal_pdf_preview_screen.dart';
 import 'package:spontan/services/notification_service.dart';
 
 void main() {
@@ -468,6 +469,73 @@ void main() {
       expect(notifRepo.notifications.value.first['type'], 'accepted');
 
       notifRepo.resetSession();
+    });
+
+    test('ProposalRepository mencegah pengajuan ganda aktif namun mengizinkan pengajuan ulang bila Rejected', () async {
+      final repo = ProposalRepository.instance;
+      final snapshot = List<ProposalModel>.from(await repo.getAll());
+
+      await repo.add(
+        ProposalModel(
+          id: 'PROP-DUP-1',
+          eventId: '777',
+          sponsorId: 'SPON-006',
+          isiProposal: 'Proposal awal ke Paragon untuk event uji duplikat.',
+          status: AppConstants.statusProposalPending,
+        ),
+      );
+
+      await expectLater(
+        () => repo.add(
+          ProposalModel(
+            id: 'PROP-DUP-2',
+            eventId: '777',
+            sponsorId: 'SPON-006',
+            isiProposal: 'Proposal kedua yang seharusnya dicegah saat masih Pending.',
+            status: AppConstants.statusProposalDraft,
+          ),
+        ),
+        throwsA(isA<StateError>()),
+      );
+
+      // Bila eventId 777 punya proposal Rejected untuk sponsor berbeda, tetap boleh
+      await repo.add(
+        ProposalModel(
+          id: 'PROP-REJ-1',
+          eventId: '777',
+          sponsorId: 'SPON-001',
+          isiProposal: 'Proposal yang ditolak sponsor sebelumnya untuk diuji.',
+          status: AppConstants.statusProposalRejected,
+        ),
+      );
+      await repo.add(
+        ProposalModel(
+          id: 'PROP-REJ-RETRY',
+          eventId: '777',
+          sponsorId: 'SPON-001',
+          isiProposal: 'Pengajuan ulang setelah proposal sebelumnya ditolak.',
+          status: AppConstants.statusProposalDraft,
+        ),
+      );
+      expect(await repo.getById('PROP-REJ-RETRY'), isNotNull);
+
+      await repo.refreshProposalStatuses(apiFetcher: () async => snapshot);
+      NotificationRepository.instance.resetSession();
+    });
+
+    test('ProposalPdfPreviewScreen.resolveDocumentUrl memetakan path server dan mengabaikan path lokal', () {
+      final serverUri = ProposalPdfPreviewScreen.resolveDocumentUrl(
+        'proposal-documents/123e4567-e89b-12d3-a456-426614174000.pdf',
+      );
+      expect(
+        serverUri?.toString(),
+        '${ApiConstants.baseUrl}/proposal-documents/123e4567-e89b-12d3-a456-426614174000.pdf',
+      );
+
+      final localUri = ProposalPdfPreviewScreen.resolveDocumentUrl(
+        '/data/user/0/com.spontan.spontan/cache/proposal.pdf',
+      );
+      expect(localUri, isNull);
     });
   });
 }

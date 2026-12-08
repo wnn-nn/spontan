@@ -150,6 +150,25 @@ const createProposal = handle(async (req, res) => {
     throw new ProposalError(400, 'Dokumen proposal (.pdf) wajib dilampirkan sebelum mengirim.');
   }
 
+  const [duplicateRows] = await pool.query(
+    `SELECT id_proposal, status
+     FROM proposals
+     WHERE id_event = ? AND id_sponsor = ? AND id_pengirim = ?
+       AND LOWER(status) IN ('draft', 'pending', 'accepted')
+     LIMIT 1`,
+    [idEvent, sponsorId, req.user.id_user]
+  );
+  if (duplicateRows.length > 0) {
+    if (uploadedPath) await removeProposalDocument(uploadedPath);
+    const dupStatus =
+      STATUS_TITLE_CASE[String(duplicateRows[0].status || '').toLowerCase()] ||
+      duplicateRows[0].status;
+    throw new ProposalError(
+      409,
+      `Proposal untuk sponsor ini pada event yang sama sudah ada (Status: ${dupStatus}).`
+    );
+  }
+
   const now = new Date();
   try {
     const [result] = await pool.query('INSERT INTO proposals SET ?', {
@@ -244,6 +263,25 @@ const submitProposal = handle(async (req, res) => {
   }
   if (!existing.file_dokumen || !String(existing.file_dokumen).toLowerCase().endsWith('.pdf')) {
     throw new ProposalError(400, 'Dokumen proposal (.pdf) wajib diunggah sebelum mengirim.');
+  }
+
+  const [duplicateRows] = await pool.query(
+    `SELECT id_proposal, status
+     FROM proposals
+     WHERE id_event = ? AND id_sponsor = ? AND id_pengirim = ?
+       AND id_proposal <> ?
+       AND LOWER(status) IN ('pending', 'accepted')
+     LIMIT 1`,
+    [existing.id_event, existing.id_sponsor, req.user.id_user, existing.id_proposal]
+  );
+  if (duplicateRows.length > 0) {
+    const dupStatus =
+      STATUS_TITLE_CASE[String(duplicateRows[0].status || '').toLowerCase()] ||
+      duplicateRows[0].status;
+    throw new ProposalError(
+      409,
+      `Proposal aktif untuk sponsor ini pada event yang sama sudah ada (Status: ${dupStatus}).`
+    );
   }
 
   const now = new Date();
