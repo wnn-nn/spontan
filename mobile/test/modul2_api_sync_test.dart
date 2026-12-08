@@ -1,18 +1,21 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:spontan/core/constants/api_constants.dart';
 import 'package:spontan/core/services/api_service.dart';
+import 'package:spontan/core/services/session_data.dart';
 import 'package:spontan/models/app_constants.dart';
 import 'package:spontan/models/kebutuhan_model.dart';
 import 'package:spontan/models/proposal_model.dart';
 import 'package:spontan/repositories/kebutuhan_repository.dart';
 import 'package:spontan/repositories/notification_repository.dart';
 import 'package:spontan/repositories/proposal_repository.dart';
+import 'package:spontan/services/notification_service.dart';
 
 void main() {
   group('Modul 2 Fase 4: Model JSON Normalization (PRD §7.2 vs Flutter)', () {
@@ -386,6 +389,84 @@ void main() {
       // Bersihkan state agar tidak memengaruhi test lain
       await kebutuhanRepo.delete('KB-LOCAL-1');
       await proposalRepo.refreshProposalStatuses(apiFetcher: () async => snapshot);
+      notifRepo.resetSession();
+    });
+
+    test('SessionData.prepareForNavigation mempertahankan notifikasi lokal untuk akun sama dan mereset untuk akun berbeda', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      SharedPreferences.setMockInitialValues({
+        'spontan_auth_token': 'token-user-1',
+        'spontan_auth_user': '{"id_user":1,"nama":"Dhyva","email":"dhyva@student.unand.ac.id"}',
+      });
+      final prefs = await SharedPreferences.getInstance();
+
+      final kebutuhanRepo = KebutuhanRepository();
+      final proposalRepo = ProposalRepository.instance;
+      final notifRepo = NotificationRepository.instance;
+      await kebutuhanRepo.initLocalStorage(prefs: prefs);
+      await proposalRepo.initLocalStorage(prefs: prefs);
+      await notifRepo.initLocalStorage(prefs: prefs);
+
+      notifRepo.addNotification(
+        title: 'Proposal Terkirim',
+        message: 'Proposal baru untuk Seminar Tech dikirim ke Bank Nagari.',
+        type: 'submitted',
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      // Simulasi memasuki MainNavigationScreen lagi dengan akun yang sama (id_user: 1)
+      await SessionData.prepareForNavigation();
+      expect(
+        notifRepo.notifications.value.any((n) => n['title'] == 'Proposal Terkirim'),
+        isTrue,
+      );
+      expect(prefs.getString('spontan_local_notifications_v1'), contains('Proposal Terkirim'));
+      expect(prefs.getString('spontan_local_owner_user_id_v1'), '1');
+
+      // Simulasi berganti ke akun berbeda (id_user: 2)
+      await prefs.setString(
+        'spontan_auth_user',
+        '{"id_user":2,"nama":"Wanda","email":"wanda@student.unand.ac.id"}',
+      );
+      await SessionData.prepareForNavigation();
+      expect(
+        notifRepo.notifications.value.any((n) => n['title'] == 'Proposal Terkirim'),
+        isFalse,
+      );
+      expect(prefs.getString('spontan_local_owner_user_id_v1'), '2');
+
+      notifRepo.resetSession();
+    });
+
+    test('NotificationService menyimpan pesan FCM masuk ke NotificationRepository tanpa duplikasi', () {
+      final notifRepo = NotificationRepository.instance;
+      notifRepo.resetSession();
+      final beforeCount = notifRepo.notifications.value.length;
+
+      const msg = RemoteMessage(
+        messageId: 'fcm-msg-001',
+        notification: RemoteNotification(
+          title: 'Proposal Disetujui Sponsor!',
+          body: 'Bank Nagari menyetujui proposal Seminar Teknologi.',
+        ),
+        data: {
+          'type': 'proposal_detail',
+          'status': 'accepted',
+          'proposalId': 'PROP-001',
+        },
+      );
+
+      NotificationService.instance.recordRemoteMessage(msg);
+      // Panggilan ulang dengan messageId yang sama tidak menduplikasi notifikasi
+      NotificationService.instance.recordRemoteMessage(msg);
+
+      expect(notifRepo.notifications.value.length, beforeCount + 1);
+      expect(
+        notifRepo.notifications.value.first['title'],
+        'Proposal Disetujui Sponsor!',
+      );
+      expect(notifRepo.notifications.value.first['type'], 'accepted');
+
       notifRepo.resetSession();
     });
   });

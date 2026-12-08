@@ -38,6 +38,7 @@ class ProposalRepository {
 
   int _sessionRevision = 0;
   SharedPreferences? _prefs;
+  bool get hasLocalStorage => _prefs != null;
 
   /// Memuat data proposal yang tersimpan secara lokal di perangkat (database/storage lokal).
   Future<void> initLocalStorage({SharedPreferences? prefs}) async {
@@ -70,15 +71,17 @@ class ProposalRepository {
     } catch (_) {}
   }
 
-  void resetSession() {
+  void resetSession({bool clearStorage = true}) {
     _sessionRevision++;
     _items.clear();
     lastStatusChanges.clear();
     lastSyncUsedFallback = false;
-    unawaited(_clearLocalStorage());
+    if (clearStorage) {
+      unawaited(clearLocalStorage());
+    }
   }
 
-  Future<void> _clearLocalStorage() async {
+  Future<void> clearLocalStorage() async {
     try {
       final prefs = _prefs;
       if (prefs != null) {

@@ -34,6 +34,7 @@ class KebutuhanRepository {
 
   int _sessionRevision = 0;
   SharedPreferences? _prefs;
+  bool get hasLocalStorage => _prefs != null;
 
   /// Memuat data kebutuhan yang tersimpan secara lokal di perangkat (database/storage lokal).
   Future<void> initLocalStorage({SharedPreferences? prefs}) async {
@@ -75,14 +76,16 @@ class KebutuhanRepository {
     }
   }
 
-  void resetSession() {
+  void resetSession({bool clearStorage = true}) {
     _sessionRevision++;
     _items.clear();
     _seededEventIds.clear();
-    unawaited(_clearLocalStorage());
+    if (clearStorage) {
+      unawaited(clearLocalStorage());
+    }
   }
 
-  Future<void> _clearLocalStorage() async {
+  Future<void> clearLocalStorage() async {
     try {
       final prefs = _prefs;
       if (prefs != null) {

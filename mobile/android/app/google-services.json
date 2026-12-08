@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1005574563453",
+    "project_id": "notifikasi-2411521001",
+    "storage_bucket": "notifikasi-2411521001.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1005574563453:android:b0ac79bf0021f9d8dcf314",
+        "android_client_info": {
+          "package_name": "com.spontan.spontan"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCrNMuLT6EwH2T5liPIgE93X6YxIOA4rIc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

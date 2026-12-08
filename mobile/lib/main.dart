@@ -8,9 +8,13 @@ import 'repositories/proposal_repository.dart';
 import 'routes/route_generator.dart';
 import 'screens/login_screen.dart';
 import 'screens/session_start_screen.dart';
+import 'services/notification_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Inisialisasi Firebase & layanan notifikasi FCM (khusus Android saat runtime)
+  await NotificationService.instance.init();
   
   // Deteksi dan inisialisasi URL API backend
   await ApiConstants.init();
@@ -37,6 +41,7 @@ class SpontanApp extends StatelessWidget {
     return MaterialApp(
       title: 'SPONTAN',
       debugShowCheckedModeBanner: false,
+      navigatorKey: NotificationService.instance.navigatorKey,
       // Modul 2: RouteGenerator mendaftarkan rute AppRoutes.kebutuhan
       // dan AppRoutes.kebutuhanTambah. Rute Modul 1 juga terdaftar di sana
       // namun navigasi Modul 1 tetap menggunakan Navigator.push seperti semula.

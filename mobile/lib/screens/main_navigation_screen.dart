@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../core/services/event_store.dart';
 import '../core/services/auth_storage.dart';
 import '../core/services/session_data.dart';
+import '../services/notification_service.dart';
 import 'login_screen.dart';
 import 'event_list_screen.dart';
 import 'home_screen.dart';
@@ -30,9 +31,12 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   void initState() {
     super.initState();
     _currentIndex = widget.initialIndex;
-    SessionData.reset();
+    unawaited(SessionData.prepareForNavigation());
     AuthStorage.expiredSession.addListener(_handleExpiredSession);
     unawaited(_events.refresh());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(NotificationService.instance.processPendingNavigation());
+    });
   }
 
   @override

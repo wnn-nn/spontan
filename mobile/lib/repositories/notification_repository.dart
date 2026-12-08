@@ -10,6 +10,7 @@ import '../models/proposal_model.dart';
 /// Penyimpanan notifikasi in-memory + cache lokal persisten untuk modul lintas fitur (FR-M2 & PRD §2.9).
 class NotificationRepository {
   static const String _storageKey = 'spontan_local_notifications_v1';
+  static const String _ownerKey = 'spontan_local_owner_user_id_v1';
   static final NotificationRepository _instance = NotificationRepository._internal();
   static NotificationRepository get instance => _instance;
 
@@ -20,6 +21,15 @@ class NotificationRepository {
   }
 
   SharedPreferences? _prefs;
+  bool get hasLocalStorage => _prefs != null;
+
+  String? getStoredOwnerId() => _prefs?.getString(_ownerKey);
+
+  Future<void> saveOwnerId(String userId) async {
+    try {
+      await _prefs?.setString(_ownerKey, userId);
+    } catch (_) {}
+  }
 
   final ValueNotifier<List<Map<String, dynamic>>> notifications =
       ValueNotifier<List<Map<String, dynamic>>>(const []);
@@ -81,16 +91,19 @@ class NotificationRepository {
     } catch (_) {}
   }
 
-  void resetSession() {
+  void resetSession({bool clearStorage = true}) {
     notifications.value = _defaultNotifications();
-    unawaited(_clearLocalStorage());
+    if (clearStorage) {
+      unawaited(clearLocalStorage());
+    }
   }
 
-  Future<void> _clearLocalStorage() async {
+  Future<void> clearLocalStorage() async {
     try {
       final prefs = _prefs;
       if (prefs != null) {
         await prefs.remove(_storageKey);
+        await prefs.remove(_ownerKey);
       }
     } catch (_) {}
   }

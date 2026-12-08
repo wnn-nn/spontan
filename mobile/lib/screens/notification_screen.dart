@@ -1,7 +1,11 @@
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../core/constants/app_colors.dart';
 import '../repositories/notification_repository.dart';
+import '../services/notification_service.dart';
 
 class NotificationScreen extends StatelessWidget {
   const NotificationScreen({super.key});
@@ -22,6 +26,16 @@ class NotificationScreen extends StatelessWidget {
             color: AppColors.textPrimary,
           ),
         ),
+        actions: [
+          IconButton(
+            tooltip: 'Status Perangkat FCM',
+            icon: const Icon(
+              Icons.phonelink_setup_rounded,
+              color: AppColors.textPrimary,
+            ),
+            onPressed: () => _showFcmStatusSheet(context),
+          ),
+        ],
       ),
       body: ValueListenableBuilder<List<Map<String, dynamic>>>(
         valueListenable: NotificationRepository.instance.notifications,
@@ -95,14 +109,17 @@ class NotificationScreen extends StatelessWidget {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            notif['title'] as String,
-                            style: TextStyle(
-                              fontWeight: isUnread ? FontWeight.bold : FontWeight.w600,
-                              fontSize: 14,
-                              color: AppColors.textPrimary,
+                          Expanded(
+                            child: Text(
+                              notif['title'] as String,
+                              style: TextStyle(
+                                fontWeight: isUnread ? FontWeight.bold : FontWeight.w600,
+                                fontSize: 14,
+                                color: AppColors.textPrimary,
+                              ),
                             ),
                           ),
+                          const SizedBox(width: 8),
                           Text(
                             notif['time'] as String,
                             style: const TextStyle(
@@ -130,6 +147,200 @@ class NotificationScreen extends StatelessWidget {
         },
         ),
       ),
+    );
+  }
+
+  void _showFcmStatusSheet(BuildContext context) {
+    final service = NotificationService.instance;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) {
+        return SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.notifications_active_rounded,
+                      color: AppColors.primary,
+                    ),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Text(
+                        'Status Perangkat FCM',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.pop(sheetContext),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                if (!service.isSupportedPlatform)
+                  const Text(
+                    'Push notification FCM aktif di perangkat Android.',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: AppColors.textSecondary,
+                    ),
+                  )
+                else ...[
+                  ValueListenableBuilder<AuthorizationStatus?>(
+                    valueListenable: service.authorizationStatus,
+                    builder: (context, status, _) {
+                      final label = switch (status) {
+                        AuthorizationStatus.authorized => 'Diizinkan',
+                        AuthorizationStatus.provisional => 'Provisional',
+                        AuthorizationStatus.denied => 'Ditolak',
+                        AuthorizationStatus.deniedPermanently =>
+                          'Ditolak permanen',
+                        AuthorizationStatus.notDetermined => 'Belum diminta',
+                        null => 'Menunggu inisialisasi...',
+                      };
+                      return Text(
+                        'Izin notifikasi: $label',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textPrimary,
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  _buildTokenSection(
+                    context: context,
+                    sheetContext: sheetContext,
+                    label: 'FCM Registration Token (untuk Send test message):',
+                    listenable: service.fcmToken,
+                    emptyText: 'Mengambil FCM Token...',
+                    copyLabel: 'Salin FCM Token',
+                    copiedMessage: 'FCM Token berhasil disalin',
+                  ),
+                  const SizedBox(height: 12),
+                  _buildTokenSection(
+                    context: context,
+                    sheetContext: sheetContext,
+                    label: 'Firebase Installation ID (FID):',
+                    listenable: service.installationId,
+                    emptyText: 'Mendaftarkan perangkat ke Firebase...',
+                    copyLabel: 'Salin Installation ID',
+                    copiedMessage: 'Installation ID berhasil disalin',
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: () async {
+                        await service.showLocalTestPopup();
+                        if (!sheetContext.mounted) return;
+                        Navigator.pop(sheetContext);
+                      },
+                      icon: const Icon(Icons.notifications_active_rounded, size: 18),
+                      label: const Text('Uji Pop-Up di HP Sekarang'),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildTokenSection({
+    required BuildContext context,
+    required BuildContext sheetContext,
+    required String label,
+    required ValueListenable<String?> listenable,
+    required String emptyText,
+    required String copyLabel,
+    required String copiedMessage,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 12,
+            color: AppColors.textSecondary,
+          ),
+        ),
+        const SizedBox(height: 4),
+        ValueListenableBuilder<String?>(
+          valueListenable: listenable,
+          builder: (context, value, _) {
+            if (value == null || value.isEmpty) {
+              return ValueListenableBuilder<String?>(
+                valueListenable: NotificationService.instance.lastError,
+                builder: (context, err, _) => Text(
+                  err != null ? 'Gagal registrasi FCM: $err' : emptyText,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppColors.background,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: SelectableText(
+                    value,
+                    maxLines: 3,
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontFamily: 'monospace',
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () async {
+                      await Clipboard.setData(ClipboardData(text: value));
+                      if (!sheetContext.mounted) return;
+                      Navigator.pop(sheetContext);
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text(copiedMessage)),
+                      );
+                    },
+                    icon: const Icon(Icons.copy_rounded, size: 18),
+                    label: Text(copyLabel),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ],
     );
   }
 }
