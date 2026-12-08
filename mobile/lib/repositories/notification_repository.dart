@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core/services/local_database.dart';
 import '../models/app_constants.dart';
 import '../models/proposal_model.dart';
+import '../services/notification_service.dart';
 
 /// Penyimpanan notifikasi in-memory + cache lokal persisten untuk modul lintas fitur (FR-M2 & PRD §2.9).
 class NotificationRepository {
@@ -176,10 +177,20 @@ class NotificationRepository {
   void notifyProposalSubmitted(ProposalModel proposal) {
     final sponsor = proposal.sponsorName ?? 'sponsor mitra';
     final event = proposal.eventName ?? 'event Anda';
+    const title = 'Proposal Terkirim';
+    final message =
+        'Proposal untuk "$event" berhasil dikirim ke $sponsor (Status: Pending).';
     addNotification(
-      title: 'Proposal Terkirim',
-      message: 'Proposal untuk "$event" berhasil dikirim ke $sponsor (Status: Pending).',
+      title: title,
+      message: message,
       type: 'submitted',
+    );
+    unawaited(
+      NotificationService.instance.showSystemPopup(
+        title: title,
+        body: message,
+        data: {'type': 'proposal_detail', 'proposalId': proposal.id},
+      ),
     );
   }
 
@@ -187,12 +198,21 @@ class NotificationRepository {
     final sponsor = proposal.sponsorName ?? 'Sponsor mitra';
     final event = proposal.eventName ?? 'event Anda';
     final isAccepted = proposal.status == AppConstants.statusProposalAccepted;
+    final title = isAccepted ? 'Proposal Diterima!' : 'Proposal Ditolak';
+    final message = isAccepted
+        ? '$sponsor menyetujui proposal untuk event "$event".'
+        : '$sponsor belum dapat mendukung proposal untuk event "$event".';
     addNotification(
-      title: isAccepted ? 'Proposal Diterima!' : 'Proposal Ditolak',
-      message: isAccepted
-          ? '$sponsor menyetujui proposal untuk event "$event".'
-          : '$sponsor belum dapat mendukung proposal untuk event "$event".',
+      title: title,
+      message: message,
       type: isAccepted ? 'accepted' : 'rejected',
+    );
+    unawaited(
+      NotificationService.instance.showSystemPopup(
+        title: title,
+        body: message,
+        data: {'type': 'proposal_detail', 'proposalId': proposal.id},
+      ),
     );
   }
 }

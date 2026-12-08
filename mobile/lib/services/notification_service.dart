@@ -292,6 +292,22 @@ class NotificationService {
   }
 
   /// Menampilkan pop-up notifikasi sistem (heads-up) dari layar atas HP
+  /// untuk aktivitas lokal aplikasi (mis. Proposal Terkirim / Diterima / Ditolak).
+  Future<void> showSystemPopup({
+    required String title,
+    required String body,
+    Map<String, dynamic> data = const {},
+  }) async {
+    if (!_initialized || !isSupportedPlatform) return;
+    await _showHeadsUpNotification(
+      RemoteMessage(
+        notification: RemoteNotification(title: title, body: body),
+        data: data,
+      ),
+    );
+  }
+
+  /// Menampilkan pop-up notifikasi sistem (heads-up) dari layar atas HP
   /// saat pesan FCM diterima di foreground.
   Future<void> _showHeadsUpNotification(RemoteMessage message) async {
     final title = message.notification?.title ??
