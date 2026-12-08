@@ -67,6 +67,7 @@ class NotificationService {
 
   RemoteMessage? _pendingNavigationMessage;
   bool _initialized = false;
+  bool _localNotificationsReady = false;
 
   /// Saat ini konfigurasi Firebase (`firebase_options.dart`) tersedia untuk Android.
   bool get isSupportedPlatform =>
@@ -77,7 +78,17 @@ class NotificationService {
   FirebaseMessaging get _messaging => FirebaseMessaging.instance;
 
   Future<void> init() async {
-    if (_initialized || !isSupportedPlatform) return;
+    if (!isSupportedPlatform) return;
+
+    if (!_localNotificationsReady) {
+      try {
+        await _initLocalNotifications();
+      } catch (e) {
+        debugPrint('Gagal inisialisasi local notifications: $e');
+      }
+    }
+
+    if (_initialized) return;
 
     try {
       if (Firebase.apps.isEmpty) {
@@ -87,7 +98,6 @@ class NotificationService {
       }
       FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
 
-      await _initLocalNotifications();
       await _requestPermission();
       _listenRegistration();
       await _messaging.register();
@@ -137,6 +147,7 @@ class NotificationService {
         enableVibration: true,
       ),
     );
+    _localNotificationsReady = true;
   }
 
   Future<void> _requestPermission() async {
@@ -298,7 +309,14 @@ class NotificationService {
     required String body,
     Map<String, dynamic> data = const {},
   }) async {
-    if (!_initialized || !isSupportedPlatform) return;
+    if (!isSupportedPlatform) return;
+    if (!_localNotificationsReady) {
+      try {
+        await _initLocalNotifications();
+      } catch (_) {
+        return;
+      }
+    }
     await _showHeadsUpNotification(
       RemoteMessage(
         notification: RemoteNotification(title: title, body: body),
@@ -325,7 +343,7 @@ class NotificationService {
         notificationId,
         title,
         body,
-        const NotificationDetails(
+        NotificationDetails(
           android: AndroidNotificationDetails(
             androidChannelId,
             androidChannelName,
@@ -333,6 +351,9 @@ class NotificationService {
             importance: Importance.max,
             priority: Priority.high,
             icon: '@mipmap/ic_launcher',
+            ticker: title,
+            category: AndroidNotificationCategory.status,
+            visibility: NotificationVisibility.public,
             playSound: true,
             enableVibration: true,
           ),
