@@ -28,7 +28,8 @@ class SessionData {
 
     final user = await AuthStorage.getUser();
     final currentUserId = user?.idUser.toString();
-    final storedOwnerId = NotificationRepository.instance.getStoredOwnerId();
+    final storedOwnerId =
+        await NotificationRepository.instance.getStoredOwnerIdAsync();
 
     if (currentUserId != null &&
         storedOwnerId != null &&
@@ -48,7 +49,12 @@ class SessionData {
   }
 
   static Future<void> signOut() async {
-    reset();
-    await AuthStorage.clear();
+    reset(clearStorage: false);
+    await Future.wait([
+      KebutuhanRepository().clearLocalStorage(),
+      ProposalRepository.instance.clearLocalStorage(),
+      NotificationRepository.instance.clearLocalStorage(),
+      AuthStorage.clear(),
+    ]);
   }
 }

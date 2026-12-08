@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/services/local_database.dart';
 import '../models/app_constants.dart';
 import '../models/proposal_model.dart';
 
@@ -21,12 +22,21 @@ class NotificationRepository {
   }
 
   SharedPreferences? _prefs;
-  bool get hasLocalStorage => _prefs != null;
+  bool get hasLocalStorage => LocalDatabase.instance.isReady || _prefs != null;
 
-  String? getStoredOwnerId() => _prefs?.getString(_ownerKey);
+  Future<String?> getStoredOwnerIdAsync() async {
+    if (LocalDatabase.instance.isReady) {
+      final owner = await LocalDatabase.instance.getOwnerUserId();
+      if (owner != null && owner.isNotEmpty) return owner;
+    }
+    return _prefs?.getString(_ownerKey);
+  }
 
   Future<void> saveOwnerId(String userId) async {
     try {
+      if (LocalDatabase.instance.isReady) {
+        await LocalDatabase.instance.saveOwnerUserId(userId);
+      }
       await _prefs?.setString(_ownerKey, userId);
     } catch (_) {}
   }
@@ -74,16 +84,48 @@ class NotificationRepository {
       _prefs = prefs ??
           await SharedPreferences.getInstance()
               .timeout(const Duration(milliseconds: 400));
-      final raw = _prefs?.getString(_storageKey);
-      if (raw != null && raw.isNotEmpty) {
-        final decoded = jsonDecode(raw) as List<dynamic>;
-        notifications.value =
-            decoded.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    } catch (_) {}
+
+    try {
+      final useSqlite =
+          prefs == null && await LocalDatabase.instance.ensureInitialized();
+      if (useSqlite || LocalDatabase.instance.isReady) {
+        final sqliteItems = await LocalDatabase.instance.loadNotifications();
+        if (sqliteItems.isNotEmpty) {
+          notifications.value = sqliteItems;
+          return;
+        }
+        // Migrasi satu kali dari SharedPreferences lama ke SQLite
+        final migrated = _loadFromPrefs();
+        if (migrated) {
+          await LocalDatabase.instance.replaceNotifications(notifications.value);
+        }
+        return;
       }
+
+      _loadFromPrefs();
     } catch (_) {}
   }
 
+  bool _loadFromPrefs() {
+    final raw = _prefs?.getString(_storageKey);
+    if (raw != null && raw.isNotEmpty) {
+      final decoded = jsonDecode(raw) as List<dynamic>;
+      notifications.value =
+          decoded.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      return true;
+    }
+    return false;
+  }
+
   Future<void> _persistToLocal() async {
+    if (LocalDatabase.instance.isReady) {
+      try {
+        await LocalDatabase.instance.replaceNotifications(notifications.value);
+        return;
+      } catch (_) {}
+    }
+
     final prefs = _prefs;
     if (prefs == null) return;
     try {
@@ -100,6 +142,10 @@ class NotificationRepository {
 
   Future<void> clearLocalStorage() async {
     try {
+      if (LocalDatabase.instance.isReady) {
+        await LocalDatabase.instance.clearNotifications();
+        await LocalDatabase.instance.clearOwnerUserId();
+      }
       final prefs = _prefs;
       if (prefs != null) {
         await prefs.remove(_storageKey);
