@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/services/api_service.dart';
 import '../core/services/auth_storage.dart';
+import '../core/services/local_database.dart';
 import '../models/app_constants.dart';
 import '../models/proposal_model.dart';
 import 'notification_repository.dart';
@@ -38,28 +39,63 @@ class ProposalRepository {
 
   int _sessionRevision = 0;
   SharedPreferences? _prefs;
+  bool get hasLocalStorage => LocalDatabase.instance.isReady || _prefs != null;
 
-  /// Memuat data proposal yang tersimpan secara lokal di perangkat (database/storage lokal).
+  /// Memuat data proposal yang tersimpan secara lokal di SQLite (atau SharedPreferences fallback).
   Future<void> initLocalStorage({SharedPreferences? prefs}) async {
     try {
       _prefs = prefs ??
           await SharedPreferences.getInstance()
               .timeout(const Duration(milliseconds: 400));
-      final raw = _prefs?.getString(_storageKey);
-      if (raw != null && raw.isNotEmpty) {
-        final decoded = jsonDecode(raw) as List<dynamic>;
-        _items
-          ..clear()
-          ..addAll(
-            decoded.map((e) => ProposalModel.fromJson(e as Map<String, dynamic>)),
-          );
-      }
     } catch (_) {
       // Abaikan jika SharedPreferences belum tersedia di lingkungan test
     }
+
+    try {
+      final useSqlite =
+          prefs == null && await LocalDatabase.instance.ensureInitialized();
+      if (useSqlite || LocalDatabase.instance.isReady) {
+        final sqliteItems = await LocalDatabase.instance.loadProposals();
+        if (sqliteItems.isNotEmpty) {
+          _items
+            ..clear()
+            ..addAll(sqliteItems);
+          return;
+        }
+        // Migrasi satu kali dari SharedPreferences lama ke SQLite
+        final migrated = _loadFromPrefs();
+        if (migrated) {
+          await LocalDatabase.instance.replaceProposals(_items);
+        }
+        return;
+      }
+
+      _loadFromPrefs();
+    } catch (_) {}
+  }
+
+  bool _loadFromPrefs() {
+    final raw = _prefs?.getString(_storageKey);
+    if (raw != null && raw.isNotEmpty) {
+      final decoded = jsonDecode(raw) as List<dynamic>;
+      _items
+        ..clear()
+        ..addAll(
+          decoded.map((e) => ProposalModel.fromJson(e as Map<String, dynamic>)),
+        );
+      return true;
+    }
+    return false;
   }
 
   Future<void> _persistToLocal() async {
+    if (LocalDatabase.instance.isReady) {
+      try {
+        await LocalDatabase.instance.replaceProposals(_items);
+        return;
+      } catch (_) {}
+    }
+
     final prefs = _prefs;
     if (prefs == null) return;
     try {
@@ -70,16 +106,21 @@ class ProposalRepository {
     } catch (_) {}
   }
 
-  void resetSession() {
+  void resetSession({bool clearStorage = true}) {
     _sessionRevision++;
     _items.clear();
     lastStatusChanges.clear();
     lastSyncUsedFallback = false;
-    unawaited(_clearLocalStorage());
+    if (clearStorage) {
+      unawaited(clearLocalStorage());
+    }
   }
 
-  Future<void> _clearLocalStorage() async {
+  Future<void> clearLocalStorage() async {
     try {
+      if (LocalDatabase.instance.isReady) {
+        await LocalDatabase.instance.clearProposals();
+      }
       final prefs = _prefs;
       if (prefs != null) {
         await prefs.remove(_storageKey);
@@ -215,6 +256,17 @@ class ProposalRepository {
 
   /// Menambahkan [proposal] baru ke repository dan menyinkronkannya ke API bila login.
   Future<void> add(ProposalModel proposal) async {
+    final duplicate = await findActiveOrDraftForSponsor(
+      eventId: proposal.eventId,
+      sponsorId: proposal.sponsorId,
+      excludeProposalId: proposal.id,
+    );
+    if (duplicate != null) {
+      throw StateError(
+        'Proposal untuk sponsor ini pada event yang sama sudah ada (Status: ${duplicate.status}).',
+      );
+    }
+
     ProposalModel toStore = proposal;
     if (_hasAuthToken && _isServerId(proposal.eventId)) {
       try {
@@ -279,6 +331,18 @@ class ProposalRepository {
       throw ArgumentError(
         'Proposal tidak dapat dikirim karena statusnya bukan '
         '"${AppConstants.statusProposalDraft}". Status saat ini: "${proposal.status}".',
+      );
+    }
+
+    final duplicate = await findActiveOrDraftForSponsor(
+      eventId: proposal.eventId,
+      sponsorId: proposal.sponsorId,
+      excludeProposalId: proposal.id,
+      activeOnly: true,
+    );
+    if (duplicate != null) {
+      throw StateError(
+        'Proposal aktif untuk sponsor ini pada event yang sama sudah ada (Status: ${duplicate.status}).',
       );
     }
 
@@ -355,6 +419,25 @@ class ProposalRepository {
           (p.status == AppConstants.statusProposalPending ||
               p.status == AppConstants.statusProposalAccepted),
     );
+  }
+
+  /// Mencari proposal yang masih berjalan (Draft/Pending/Accepted) untuk pasangan
+  /// [eventId] dan [sponsorId] yang sama agar tidak terjadi pengajuan ganda.
+  Future<ProposalModel?> findActiveOrDraftForSponsor({
+    required String eventId,
+    required String sponsorId,
+    String? excludeProposalId,
+    bool activeOnly = false,
+  }) async {
+    for (final p in _items) {
+      if (excludeProposalId != null && p.id == excludeProposalId) continue;
+      if (p.eventId != eventId || p.sponsorId != sponsorId) continue;
+      final isBlocking = p.status == AppConstants.statusProposalPending ||
+          p.status == AppConstants.statusProposalAccepted ||
+          (!activeOnly && p.status == AppConstants.statusProposalDraft);
+      if (isBlocking) return p;
+    }
+    return null;
   }
 
   // ── Simulasi API Sync / Refresh (PRD §2.9) ──────────────────────────────────

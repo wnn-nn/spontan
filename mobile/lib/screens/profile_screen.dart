@@ -4,6 +4,7 @@ import '../core/constants/app_colors.dart';
 import '../core/services/auth_storage.dart';
 import '../core/services/session_data.dart';
 import '../models/user_model.dart';
+import '../repositories/proposal_repository.dart';
 import '../repositories/sponsor_repository.dart';
 import 'login_screen.dart';
 import 'saved_sponsors_screen.dart';
@@ -18,12 +19,13 @@ class ProfileScreen extends StatefulWidget {
 class _ProfileScreenState extends State<ProfileScreen> {
   UserModel? _user;
   int _savedCount = 0;
+  int _proposalCount = 0;
 
   @override
   void initState() {
     super.initState();
     _loadUser();
-    _loadSavedCount();
+    _loadSummaryCounts();
   }
 
   Future<void> _loadUser() async {
@@ -31,10 +33,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (mounted) setState(() => _user = u);
   }
 
-  Future<void> _loadSavedCount() async {
-    final list = await SponsorRepository.instance.getAllSavedSponsors();
+  Future<void> _loadSummaryCounts() async {
+    final savedList = await SponsorRepository.instance.getAllSavedSponsors();
+    final proposals = await ProposalRepository.instance.getAll();
     if (mounted) {
-      setState(() => _savedCount = list.length);
+      setState(() {
+        _savedCount = savedList.length;
+        _proposalCount = proposals.length;
+      });
     }
   }
 
@@ -159,6 +165,38 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       color: AppColors.textSecondary,
                     ),
                   ),
+                  if (_user != null) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryLight,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.school_rounded,
+                            color: AppColors.primary,
+                            size: 16,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            'Universitas Andalas • ID #${_user!.idUser}',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.primaryDark,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -174,6 +212,30 @@ class _ProfileScreenState extends State<ProfileScreen> {
               child: Column(
                 children: [
                   _buildProfileTile(
+                    Icons.badge_outlined,
+                    'ID Akun',
+                    _user != null ? '#${_user!.idUser}' : '-',
+                  ),
+                  const Divider(height: 1, color: AppColors.border),
+                  _buildProfileTile(
+                    Icons.school_outlined,
+                    'Institusi',
+                    'Universitas Andalas',
+                  ),
+                  const Divider(height: 1, color: AppColors.border),
+                  _buildProfileTile(
+                    Icons.person_outline_rounded,
+                    'Peran Pengguna',
+                    'Mahasiswa / Panitia Event',
+                  ),
+                  const Divider(height: 1, color: AppColors.border),
+                  _buildProfileTile(
+                    Icons.description_outlined,
+                    'Riwayat Proposal',
+                    '$_proposalCount Proposal',
+                  ),
+                  const Divider(height: 1, color: AppColors.border),
+                  _buildProfileTile(
                     Icons.bookmark_border_rounded,
                     'Sponsor Sasaran Tersimpan',
                     '$_savedCount Perusahaan',
@@ -182,7 +244,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         context,
                         MaterialPageRoute(builder: (_) => const SavedSponsorsScreen()),
                       );
-                      _loadSavedCount();
+                      _loadSummaryCounts();
                     },
                   ),
                 ],

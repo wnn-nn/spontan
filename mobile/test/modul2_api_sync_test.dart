@@ -1,18 +1,22 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:spontan/core/constants/api_constants.dart';
 import 'package:spontan/core/services/api_service.dart';
+import 'package:spontan/core/services/session_data.dart';
 import 'package:spontan/models/app_constants.dart';
 import 'package:spontan/models/kebutuhan_model.dart';
 import 'package:spontan/models/proposal_model.dart';
 import 'package:spontan/repositories/kebutuhan_repository.dart';
 import 'package:spontan/repositories/notification_repository.dart';
 import 'package:spontan/repositories/proposal_repository.dart';
+import 'package:spontan/screens/proposal_pdf_preview_screen.dart';
+import 'package:spontan/services/notification_service.dart';
 
 void main() {
   group('Modul 2 Fase 4: Model JSON Normalization (PRD §7.2 vs Flutter)', () {
@@ -387,6 +391,151 @@ void main() {
       await kebutuhanRepo.delete('KB-LOCAL-1');
       await proposalRepo.refreshProposalStatuses(apiFetcher: () async => snapshot);
       notifRepo.resetSession();
+    });
+
+    test('SessionData.prepareForNavigation mempertahankan notifikasi lokal untuk akun sama dan mereset untuk akun berbeda', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      SharedPreferences.setMockInitialValues({
+        'spontan_auth_token': 'token-user-1',
+        'spontan_auth_user': '{"id_user":1,"nama":"Dhyva","email":"dhyva@student.unand.ac.id"}',
+      });
+      final prefs = await SharedPreferences.getInstance();
+
+      final kebutuhanRepo = KebutuhanRepository();
+      final proposalRepo = ProposalRepository.instance;
+      final notifRepo = NotificationRepository.instance;
+      await kebutuhanRepo.initLocalStorage(prefs: prefs);
+      await proposalRepo.initLocalStorage(prefs: prefs);
+      await notifRepo.initLocalStorage(prefs: prefs);
+
+      notifRepo.addNotification(
+        title: 'Proposal Terkirim',
+        message: 'Proposal baru untuk Seminar Tech dikirim ke Bank Nagari.',
+        type: 'submitted',
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      // Simulasi memasuki MainNavigationScreen lagi dengan akun yang sama (id_user: 1)
+      await SessionData.prepareForNavigation();
+      expect(
+        notifRepo.notifications.value.any((n) => n['title'] == 'Proposal Terkirim'),
+        isTrue,
+      );
+      expect(prefs.getString('spontan_local_notifications_v1'), contains('Proposal Terkirim'));
+      expect(prefs.getString('spontan_local_owner_user_id_v1'), '1');
+
+      // Simulasi berganti ke akun berbeda (id_user: 2)
+      await prefs.setString(
+        'spontan_auth_user',
+        '{"id_user":2,"nama":"Wanda","email":"wanda@student.unand.ac.id"}',
+      );
+      await SessionData.prepareForNavigation();
+      expect(
+        notifRepo.notifications.value.any((n) => n['title'] == 'Proposal Terkirim'),
+        isFalse,
+      );
+      expect(prefs.getString('spontan_local_owner_user_id_v1'), '2');
+
+      notifRepo.resetSession();
+    });
+
+    test('NotificationService menyimpan pesan FCM masuk ke NotificationRepository tanpa duplikasi', () {
+      final notifRepo = NotificationRepository.instance;
+      notifRepo.resetSession();
+      final beforeCount = notifRepo.notifications.value.length;
+
+      const msg = RemoteMessage(
+        messageId: 'fcm-msg-001',
+        notification: RemoteNotification(
+          title: 'Proposal Disetujui Sponsor!',
+          body: 'Bank Nagari menyetujui proposal Seminar Teknologi.',
+        ),
+        data: {
+          'type': 'proposal_detail',
+          'status': 'accepted',
+          'proposalId': 'PROP-001',
+        },
+      );
+
+      NotificationService.instance.recordRemoteMessage(msg);
+      // Panggilan ulang dengan messageId yang sama tidak menduplikasi notifikasi
+      NotificationService.instance.recordRemoteMessage(msg);
+
+      expect(notifRepo.notifications.value.length, beforeCount + 1);
+      expect(
+        notifRepo.notifications.value.first['title'],
+        'Proposal Disetujui Sponsor!',
+      );
+      expect(notifRepo.notifications.value.first['type'], 'accepted');
+
+      notifRepo.resetSession();
+    });
+
+    test('ProposalRepository mencegah pengajuan ganda aktif namun mengizinkan pengajuan ulang bila Rejected', () async {
+      final repo = ProposalRepository.instance;
+      final snapshot = List<ProposalModel>.from(await repo.getAll());
+
+      await repo.add(
+        ProposalModel(
+          id: 'PROP-DUP-1',
+          eventId: '777',
+          sponsorId: 'SPON-006',
+          isiProposal: 'Proposal awal ke Paragon untuk event uji duplikat.',
+          status: AppConstants.statusProposalPending,
+        ),
+      );
+
+      await expectLater(
+        () => repo.add(
+          ProposalModel(
+            id: 'PROP-DUP-2',
+            eventId: '777',
+            sponsorId: 'SPON-006',
+            isiProposal: 'Proposal kedua yang seharusnya dicegah saat masih Pending.',
+            status: AppConstants.statusProposalDraft,
+          ),
+        ),
+        throwsA(isA<StateError>()),
+      );
+
+      // Bila eventId 777 punya proposal Rejected untuk sponsor berbeda, tetap boleh
+      await repo.add(
+        ProposalModel(
+          id: 'PROP-REJ-1',
+          eventId: '777',
+          sponsorId: 'SPON-001',
+          isiProposal: 'Proposal yang ditolak sponsor sebelumnya untuk diuji.',
+          status: AppConstants.statusProposalRejected,
+        ),
+      );
+      await repo.add(
+        ProposalModel(
+          id: 'PROP-REJ-RETRY',
+          eventId: '777',
+          sponsorId: 'SPON-001',
+          isiProposal: 'Pengajuan ulang setelah proposal sebelumnya ditolak.',
+          status: AppConstants.statusProposalDraft,
+        ),
+      );
+      expect(await repo.getById('PROP-REJ-RETRY'), isNotNull);
+
+      await repo.refreshProposalStatuses(apiFetcher: () async => snapshot);
+      NotificationRepository.instance.resetSession();
+    });
+
+    test('ProposalPdfPreviewScreen.resolveDocumentUrl memetakan path server dan mengabaikan path lokal', () {
+      final serverUri = ProposalPdfPreviewScreen.resolveDocumentUrl(
+        'proposal-documents/123e4567-e89b-12d3-a456-426614174000.pdf',
+      );
+      expect(
+        serverUri?.toString(),
+        '${ApiConstants.baseUrl}/proposal-documents/123e4567-e89b-12d3-a456-426614174000.pdf',
+      );
+
+      final localUri = ProposalPdfPreviewScreen.resolveDocumentUrl(
+        '/data/user/0/com.spontan.spontan/cache/proposal.pdf',
+      );
+      expect(localUri, isNull);
     });
   });
 }

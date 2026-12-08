@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/services/api_service.dart';
 import '../core/services/auth_storage.dart';
+import '../core/services/local_database.dart';
 import '../models/kebutuhan_model.dart';
 
 /// Repository in-memory untuk mengelola data [KebutuhanModel].
@@ -34,34 +35,71 @@ class KebutuhanRepository {
 
   int _sessionRevision = 0;
   SharedPreferences? _prefs;
+  bool get hasLocalStorage => LocalDatabase.instance.isReady || _prefs != null;
 
-  /// Memuat data kebutuhan yang tersimpan secara lokal di perangkat (database/storage lokal).
+  /// Memuat data kebutuhan yang tersimpan secara lokal di SQLite (atau SharedPreferences fallback).
   Future<void> initLocalStorage({SharedPreferences? prefs}) async {
     try {
       _prefs = prefs ??
           await SharedPreferences.getInstance()
               .timeout(const Duration(milliseconds: 400));
-      final rawItems = _prefs?.getString(_storageKey);
-      if (rawItems != null && rawItems.isNotEmpty) {
-        final decoded = jsonDecode(rawItems) as List<dynamic>;
-        _items
-          ..clear()
-          ..addAll(
-            decoded.map((e) => KebutuhanModel.fromJson(e as Map<String, dynamic>)),
-          );
-      }
-      final rawSeeded = _prefs?.getStringList(_seededKey);
-      if (rawSeeded != null) {
-        _seededEventIds
-          ..clear()
-          ..addAll(rawSeeded);
-      }
     } catch (_) {
       // Abaikan jika SharedPreferences belum tersedia di lingkungan test
+    }
+
+    try {
+      final useSqlite =
+          prefs == null && await LocalDatabase.instance.ensureInitialized();
+      if (useSqlite || LocalDatabase.instance.isReady) {
+        final sqliteItems = await LocalDatabase.instance.loadKebutuhan();
+        final sqliteSeeded = await LocalDatabase.instance.loadSeededEventIds();
+        if (sqliteItems.isNotEmpty || sqliteSeeded.isNotEmpty) {
+          _items
+            ..clear()
+            ..addAll(sqliteItems);
+          _seededEventIds
+            ..clear()
+            ..addAll(sqliteSeeded);
+          return;
+        }
+        // Migrasi satu kali dari SharedPreferences lama ke SQLite
+        _loadFromPrefs();
+        if (_items.isNotEmpty || _seededEventIds.isNotEmpty) {
+          await LocalDatabase.instance.replaceKebutuhan(_items, _seededEventIds);
+        }
+        return;
+      }
+
+      _loadFromPrefs();
+    } catch (_) {}
+  }
+
+  void _loadFromPrefs() {
+    final rawItems = _prefs?.getString(_storageKey);
+    if (rawItems != null && rawItems.isNotEmpty) {
+      final decoded = jsonDecode(rawItems) as List<dynamic>;
+      _items
+        ..clear()
+        ..addAll(
+          decoded.map((e) => KebutuhanModel.fromJson(e as Map<String, dynamic>)),
+        );
+    }
+    final rawSeeded = _prefs?.getStringList(_seededKey);
+    if (rawSeeded != null) {
+      _seededEventIds
+        ..clear()
+        ..addAll(rawSeeded);
     }
   }
 
   Future<void> _persistToLocal() async {
+    if (LocalDatabase.instance.isReady) {
+      try {
+        await LocalDatabase.instance.replaceKebutuhan(_items, _seededEventIds);
+        return;
+      } catch (_) {}
+    }
+
     final prefs = _prefs;
     if (prefs == null) return;
     try {
@@ -75,15 +113,20 @@ class KebutuhanRepository {
     }
   }
 
-  void resetSession() {
+  void resetSession({bool clearStorage = true}) {
     _sessionRevision++;
     _items.clear();
     _seededEventIds.clear();
-    unawaited(_clearLocalStorage());
+    if (clearStorage) {
+      unawaited(clearLocalStorage());
+    }
   }
 
-  Future<void> _clearLocalStorage() async {
+  Future<void> clearLocalStorage() async {
     try {
+      if (LocalDatabase.instance.isReady) {
+        await LocalDatabase.instance.clearKebutuhan();
+      }
       final prefs = _prefs;
       if (prefs != null) {
         await prefs.remove(_storageKey);

@@ -8,6 +8,7 @@ import '../models/event_model.dart';
 import '../models/proposal_model.dart';
 import '../models/sponsor_model.dart';
 import '../repositories/proposal_repository.dart';
+import 'proposal_detail_screen.dart';
 
 /// Layar Form Pembuatan, Edit Draft, Hapus Draft, dan Pengiriman Proposal (FR-M2-01, FR-M2-03, FR-M2-04).
 ///
@@ -18,6 +19,83 @@ class FormProposalScreen extends StatefulWidget {
   final SponsorModel? sponsor;
   final ProposalModel? existingDraft;
   final Future<PickedUploadFile?> Function()? onPickPdfOverride;
+
+  /// Membuka form proposal untuk [event] & [sponsor], atau mengarahkan ke
+  /// draft/detail yang sudah ada bila proposal belum selesai/ditolak.
+  static Future<bool> openForSponsor(
+    BuildContext context, {
+    required EventModel? event,
+    required SponsorModel sponsor,
+  }) async {
+    final eventId = event?.idEvent.toString() ?? '1';
+    final existing = await ProposalRepository.instance.findActiveOrDraftForSponsor(
+      eventId: eventId,
+      sponsorId: sponsor.idSponsor,
+    );
+    if (!context.mounted) return false;
+
+    if (existing != null) {
+      final isDraft = existing.status == AppConstants.statusProposalDraft;
+      final openExisting = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          title: Text(
+            isDraft ? 'Draft Proposal Sudah Ada' : 'Proposal Sudah Diajukan',
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
+          ),
+          content: Text(
+            isDraft
+                ? 'Sudah ada draft proposal untuk "${sponsor.namaBrand}" pada event ini. Buka draft tersebut untuk melanjutkan?'
+                : 'Proposal untuk "${sponsor.namaBrand}" pada event ini sudah berstatus ${existing.status}.',
+            style: const TextStyle(fontSize: 13.5, height: 1.45),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Tutup'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              child: Text(isDraft ? 'Buka Draft' : 'Lihat Proposal'),
+            ),
+          ],
+        ),
+      );
+
+      if (openExisting == true && context.mounted) {
+        final changed = await Navigator.push<bool>(
+          context,
+          MaterialPageRoute(
+            builder: (_) => isDraft
+                ? FormProposalScreen(
+                    event: event,
+                    sponsor: sponsor,
+                    existingDraft: existing,
+                  )
+                : ProposalDetailScreen(proposal: existing),
+          ),
+        );
+        return changed == true;
+      }
+      return false;
+    }
+
+    final changed = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => FormProposalScreen(event: event, sponsor: sponsor),
+      ),
+    );
+    return changed == true;
+  }
 
   const FormProposalScreen({
     super.key,
@@ -122,6 +200,26 @@ class _FormProposalScreenState extends State<FormProposalScreen> {
 
     if (!isFormValid || (submitImmediately && !hasPdf)) {
       return;
+    }
+
+    if (!_isEditDraft) {
+      final existing = await _repository.findActiveOrDraftForSponsor(
+        eventId: _eventId,
+        sponsorId: _sponsorId,
+      );
+      if (existing != null) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Proposal untuk $_sponsorName pada event ini sudah ada (Status: ${existing.status}).',
+            ),
+            backgroundColor: AppColors.error,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        return;
+      }
     }
 
     setState(() => _isSubmitting = true);

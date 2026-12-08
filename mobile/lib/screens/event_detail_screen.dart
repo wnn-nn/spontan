@@ -1140,16 +1140,12 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                               ),
                             ),
                             onPressed: () async {
-                              final changed = await Navigator.push<bool>(
+                              final changed = await FormProposalScreen.openForSponsor(
                                 context,
-                                MaterialPageRoute(
-                                  builder: (context) => FormProposalScreen(
-                                    event: _effectiveEvent,
-                                    sponsor: sponsor,
-                                  ),
-                                ),
+                                event: _effectiveEvent,
+                                sponsor: sponsor,
                               );
-                              if (changed == true) {
+                              if (changed) {
                                 _loadModul3Data();
                               }
                             },

@@ -66,7 +66,9 @@ class _ProposalScreenState extends State<ProposalScreen> {
             children: [
               Icon(Icons.sync_rounded, color: Colors.white, size: 18),
               SizedBox(width: 8),
-              Text('Status proposal berhasil disinkronkan dengan API.'),
+              Expanded(
+                child: Text('Status proposal berhasil disinkronkan dengan API.'),
+              ),
             ],
           ),
           backgroundColor: const Color(0xFF2563EB),
