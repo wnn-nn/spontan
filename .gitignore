@@ -50,3 +50,14 @@ hasil_audit_database/
 
 # Personal / Local Files
 filepunyague/
+# Uploaded local media & release signing secrets
+uploads/
+backend/uploads/
+*.jks
+*.keystore
+*.p12
+*.apk
+*.aab
+# Local Android verification caches (kept off the system drive).
+.phase4-build/
+.phase6-review/

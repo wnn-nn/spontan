@@ -1,4 +1,5 @@
-const pool = require('../config/database');
+const { query, childMutation, isMutating, afterCommit } = require('../services/childMutation');
+const { MutationError } = require('../services/eventTransaction');
 const {
   saveProposalDocument,
   removeProposalDocument,
@@ -27,6 +28,17 @@ function parsePositiveInt(raw, label) {
   return value;
 }
 
+// A managed filename is not a capability: clients must upload a new PDF, or
+// keep the current proposal's reference. Otherwise another account could claim
+// a known filename by attaching it to a new owned proposal.
+function documentReference(raw, current = null) {
+  const reference = typeof raw === 'string' ? raw.trim() || null : null;
+  if (reference && /^(?:\/api\/)?proposal-documents\//.test(reference) && reference !== current) {
+    throw new ProposalError(400, 'Unggah file PDF untuk mengganti atau melampirkan dokumen proposal.');
+  }
+  return reference;
+}
+
 function formatProposal(row) {
   const normalizedStatus =
     STATUS_TITLE_CASE[String(row.status || 'draft').toLowerCase()] || 'Draft';
@@ -51,24 +63,26 @@ function formatProposal(row) {
   };
 }
 
-function handle(action) {
+function handle(action, mutating = true) {
   return async (req, res, next) => {
     try {
-      await action(req, res);
+      if (mutating) await childMutation(req, res, 'proposal', action);
+      else await action(req, res);
     } catch (error) {
-      if (!(error instanceof ProposalError)) return next(error);
-      res.status(error.status).json({ success: false, message: error.message });
+      if (!(error instanceof ProposalError || error instanceof MutationError)) return next(error);
+      res.status(error.status).json({ success: false, message: error.message,
+        ...(error.commitUncertain ? { code: 'COMMIT_UNCERTAIN', refresh_required: true } : {}) });
     }
   };
 }
 
 async function getOwnedProposal(userId, rawId) {
   const idProposal = parsePositiveInt(rawId, 'ID proposal');
-  const [rows] = await pool.query(
+  const [rows] = await query(
     `SELECT p.*, e.judul AS joined_event_name
      FROM proposals p
      LEFT JOIN events e ON e.id_event = p.id_event
-     WHERE p.id_proposal = ? AND p.id_pengirim = ?`,
+     WHERE p.id_proposal = ? AND p.id_pengirim = ?${isMutating() ? ' FOR UPDATE' : ''}`,
     [idProposal, userId]
   );
   if (!rows.length) {
@@ -97,7 +111,7 @@ const getProposals = handle(async (req, res) => {
     params.push(normalized);
   }
 
-  const [rows] = await pool.query(
+  const [rows] = await query(
     `SELECT p.*, e.judul AS joined_event_name
      FROM proposals p
      LEFT JOIN events e ON e.id_event = p.id_event
@@ -107,15 +121,15 @@ const getProposals = handle(async (req, res) => {
   );
 
   res.json({ success: true, data: rows.map(formatProposal) });
-});
+}, false);
 
 // POST /api/proposals
 const createProposal = handle(async (req, res) => {
   const body = req.body || {};
   const idEvent = parsePositiveInt(body.id_event ?? body.event_id, 'ID event');
 
-  const [eventRows] = await pool.query(
-    'SELECT id_event, judul FROM events WHERE id_event = ? AND id_pembuat = ?',
+  const [eventRows] = await query(
+    'SELECT id_event, judul FROM events WHERE id_event = ? AND id_pembuat = ? AND archived_at IS NULL',
     [idEvent, req.user.id_user]
   );
   if (!eventRows.length) {
@@ -138,19 +152,14 @@ const createProposal = handle(async (req, res) => {
   }
 
   let uploadedPath = null;
-  let fileDokumen = typeof body.file_dokumen === 'string' ? body.file_dokumen.trim() || null : null;
+  let fileDokumen = req.file ? null : documentReference(body.file_dokumen);
 
-  if (req.file) {
-    uploadedPath = await saveProposalDocument(req.file);
-    fileDokumen = uploadedPath;
-  }
-
-  if (requestedStatus === 'pending' && (!fileDokumen || !fileDokumen.toLowerCase().endsWith('.pdf'))) {
+  if (requestedStatus === 'pending' && !req.file && (!fileDokumen || !fileDokumen.toLowerCase().endsWith('.pdf'))) {
     if (uploadedPath) await removeProposalDocument(uploadedPath);
     throw new ProposalError(400, 'Dokumen proposal (.pdf) wajib dilampirkan sebelum mengirim.');
   }
 
-  const [duplicateRows] = await pool.query(
+  const [duplicateRows] = await query(
     `SELECT id_proposal, status
      FROM proposals
      WHERE id_event = ? AND id_sponsor = ? AND id_pengirim = ?
@@ -171,7 +180,11 @@ const createProposal = handle(async (req, res) => {
 
   const now = new Date();
   try {
-    const [result] = await pool.query('INSERT INTO proposals SET ?', {
+    if (req.file) {
+      uploadedPath = await saveProposalDocument(req.file);
+      fileDokumen = uploadedPath;
+    }
+    const [result] = await query('INSERT INTO proposals SET ?', {
       id_event: idEvent,
       id_sponsor: sponsorId,
       sponsor_name: typeof body.sponsor_name === 'string' ? body.sponsor_name.trim() || null : null,
@@ -231,17 +244,16 @@ const updateProposal = handle(async (req, res) => {
     uploadedPath = await saveProposalDocument(req.file);
     updates.file_dokumen = uploadedPath;
   } else if (Object.hasOwn(body, 'file_dokumen')) {
-    updates.file_dokumen =
-      typeof body.file_dokumen === 'string' ? body.file_dokumen.trim() || null : null;
+    updates.file_dokumen = documentReference(body.file_dokumen, existing.file_dokumen);
   }
 
   try {
-    await pool.query(
+    await query(
       'UPDATE proposals SET ? WHERE id_proposal = ? AND id_pengirim = ?',
       [updates, existing.id_proposal, req.user.id_user]
     );
-    if (uploadedPath && existing.file_dokumen && existing.file_dokumen !== uploadedPath) {
-      await removeProposalDocument(existing.file_dokumen);
+    if (Object.hasOwn(updates, 'file_dokumen') && existing.file_dokumen && existing.file_dokumen !== updates.file_dokumen) {
+      afterCommit(() => removeProposalDocument(existing.file_dokumen));
     }
     const updated = await getOwnedProposal(req.user.id_user, existing.id_proposal);
     res.json({
@@ -265,7 +277,7 @@ const submitProposal = handle(async (req, res) => {
     throw new ProposalError(400, 'Dokumen proposal (.pdf) wajib diunggah sebelum mengirim.');
   }
 
-  const [duplicateRows] = await pool.query(
+  const [duplicateRows] = await query(
     `SELECT id_proposal, status
      FROM proposals
      WHERE id_event = ? AND id_sponsor = ? AND id_pengirim = ?
@@ -285,7 +297,7 @@ const submitProposal = handle(async (req, res) => {
   }
 
   const now = new Date();
-  await pool.query(
+  await query(
     `UPDATE proposals
      SET status = 'pending', tanggal_kirim = ?, status_diperbarui_pada = ?
      WHERE id_proposal = ? AND id_pengirim = ?`,
@@ -315,7 +327,7 @@ const cancelProposal = handle(async (req, res) => {
   }
 
   const now = new Date();
-  await pool.query(
+  await query(
     `UPDATE proposals
      SET status = 'cancelled', alasan_pembatalan = ?, status_diperbarui_pada = ?
      WHERE id_proposal = ? AND id_pengirim = ?`,
@@ -333,6 +345,9 @@ const cancelProposal = handle(async (req, res) => {
 // PATCH /api/proposals/:id/simulate-status (Simulasi respon sponsor untuk pengujian §2.9)
 const simulateSponsorStatus = handle(async (req, res) => {
   const existing = await getOwnedProposal(req.user.id_user, req.params.id);
+  if (String(existing.status).toLowerCase() !== 'pending') {
+    throw new ProposalError(409, 'Hanya proposal Pending yang dapat menerima respons sponsor.');
+  }
   const nextStatus = String(req.body?.status || '').trim().toLowerCase();
   if (!['accepted', 'rejected'].includes(nextStatus)) {
     throw new ProposalError(400, 'Status simulasi hanya boleh Accepted atau Rejected.');
@@ -342,7 +357,7 @@ const simulateSponsorStatus = handle(async (req, res) => {
     ? req.body.catatan_sponsor.trim() || null
     : existing.catatan_sponsor;
 
-  await pool.query(
+  await query(
     `UPDATE proposals
      SET status = ?, catatan_sponsor = ?, status_diperbarui_pada = ?
      WHERE id_proposal = ? AND id_pengirim = ?`,
@@ -364,12 +379,12 @@ const deleteProposal = handle(async (req, res) => {
     throw new ProposalError(400, 'Hanya proposal berstatus Draft yang dapat dihapus.');
   }
 
-  await pool.query(
+  await query(
     'DELETE FROM proposals WHERE id_proposal = ? AND id_pengirim = ?',
     [existing.id_proposal, req.user.id_user]
   );
   if (existing.file_dokumen) {
-    await removeProposalDocument(existing.file_dokumen);
+    afterCommit(() => removeProposalDocument(existing.file_dokumen));
   }
 
   res.json({

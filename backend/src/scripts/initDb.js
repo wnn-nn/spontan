@@ -1,36 +1,52 @@
 const mysql = require('mysql2/promise');
 const bcrypt = require('bcryptjs');
 require('dotenv').config();
+const { databaseOptions, shouldSeedDemo } = require('../config/databaseOptions');
+const { validateRuntimeConfig, logSafeServerError } = require('../config/runtimeConfig');
 
 async function initDatabase() {
-  const host = process.env.DB_HOST || 'localhost';
-  const user = process.env.DB_USER || 'root';
-  const password = process.env.DB_PASSWORD || '';
-  const port = process.env.DB_PORT ? parseInt(process.env.DB_PORT) : 3306;
+  validateRuntimeConfig();
   const dbName = process.env.DB_NAME || 'spontan_db';
-
-  console.log(`[InitDB] Menghubungkan ke MySQL di ${host}:${port}...`);
+  if (!/^[a-zA-Z0-9_-]+$/.test(dbName)) throw new Error('Nama database tidak valid.');
+  console.log('[InitDB] Menghubungkan ke database...');
   let connection;
   try {
-    connection = await mysql.createConnection({ host, user, password, port });
+    connection = await mysql.createConnection(databaseOptions(process.env, { includeDatabase: false }));
     console.log('[InitDB] Berhasil terhubung ke server MySQL.');
 
     // 1. Buat Database jika belum ada
     await connection.query(`CREATE DATABASE IF NOT EXISTS \`${dbName}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;`);
-    console.log(`[InitDB] Database \`${dbName}\` siap.`);
+    console.log('[InitDB] Database siap.');
 
     await connection.query(`USE \`${dbName}\`;`);
 
-    // 2. Buat Tabel users
+    // 2. Buat Tabel users (mendukung atribut akademik opsional agar kompatibel dengan akun legacy)
     await connection.query(`
       CREATE TABLE IF NOT EXISTS users (
         id_user INT AUTO_INCREMENT PRIMARY KEY,
         nama VARCHAR(100) NOT NULL,
         email VARCHAR(100) NOT NULL UNIQUE,
+        nim VARCHAR(20) NULL UNIQUE,
+        program_studi VARCHAR(100) NULL,
+        foto_profil VARCHAR(255) NULL,
         password_hash VARCHAR(255) NOT NULL,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       ) ENGINE=InnoDB;
     `);
+    const [userCols] = await connection.query(
+      `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'users'`,
+      [dbName]
+    );
+    const existingUserCols = new Set(userCols.map((c) => c.COLUMN_NAME));
+    if (!existingUserCols.has('nim')) {
+      await connection.query('ALTER TABLE users ADD COLUMN nim VARCHAR(20) NULL UNIQUE AFTER email;');
+    }
+    if (!existingUserCols.has('program_studi')) {
+      await connection.query('ALTER TABLE users ADD COLUMN program_studi VARCHAR(100) NULL AFTER nim;');
+    }
+    if (!existingUserCols.has('foto_profil')) {
+      await connection.query('ALTER TABLE users ADD COLUMN foto_profil VARCHAR(255) NULL AFTER program_studi;');
+    }
     console.log('[InitDB] Tabel `users` siap.');
 
     // 3. Buat Tabel events (dengan poster_event sesuai PRD v1.1 Modul 1)
@@ -64,6 +80,10 @@ async function initDatabase() {
       console.log('[InitDB] Kolom `poster_event` ditambahkan ke tabel `events`.');
     }
     console.log('[InitDB] Tabel `events` siap.');
+
+    await require('./migratePhase3')(connection);
+    await require('./migratePhase4')(connection);
+    await require('./migratePhase3Retention')(connection);
 
     // 4. Buat Tabel event_target_audiences
     await connection.query(`
@@ -118,26 +138,29 @@ async function initDatabase() {
     console.log('[InitDB] Tabel `proposals` siap.');
 
     // 5. Seed Test User jika belum ada
-    const [existing] = await connection.query('SELECT id_user FROM users WHERE email = ?', ['dhyva@student.unand.ac.id']);
-    if (existing.length === 0) {
-      const hash = await bcrypt.hash('password123', 10);
-      await connection.query(
-        'INSERT INTO users (nama, email, password_hash) VALUES (?, ?, ?)',
-        ['Dhyva Aulia Hendri', 'dhyva@student.unand.ac.id', hash]
-      );
-      console.log('[InitDB] Seed user dibuat: dhyva@student.unand.ac.id (password: password123)');
+    if (shouldSeedDemo()) {
+      const [existing] = await connection.query('SELECT id_user FROM users WHERE email = ?', ['dhyva@student.unand.ac.id']);
+      if (existing.length === 0) {
+        const hash = await bcrypt.hash('password123', 10);
+        await connection.query(
+          'INSERT INTO users (nama, email, password_hash) VALUES (?, ?, ?)',
+          ['Dhyva Aulia Hendri', 'dhyva@student.unand.ac.id', hash]
+        );
+        console.log('[InitDB] Akun demo development dibuat.');
+      }
     }
 
     console.log('✅ Inisialisasi Database SPONTAN Berhasil Selesai!');
   } catch (error) {
-    console.error('❌ Gagal inisialisasi database:', error.message);
+    logSafeServerError('InitDB', error);
+    throw error;
   } finally {
     if (connection) await connection.end();
   }
 }
 
 if (require.main === module) {
-  initDatabase();
+  initDatabase().catch((error) => { logSafeServerError('InitDBFailed', error); process.exitCode = 1; });
 }
 
 module.exports = initDatabase;

@@ -10,7 +10,7 @@ router.use(authMiddleware);
 router.get('/', eventController.getMyEvents);
 router.get('/:id', eventController.getEvent);
 router.post('/', eventPosterUpload, eventController.createEvent);
-router.put('/:id', eventController.updateEvent);
+router.put('/:id', eventPosterUpload, eventController.updateEvent);
 router.delete('/:id', eventController.deleteEvent);
 
 module.exports = router;

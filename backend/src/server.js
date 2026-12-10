@@ -2,25 +2,54 @@ const express = require('express');
 const cors = require('cors');
 require('dotenv').config();
 
+const {
+  isReleaseRuntime,
+  validateRuntimeConfig,
+  isDevDiagnosticsEnabled,
+  enforceHttpsForNonLocalMiddleware,
+  logSafeServerError,
+} = require('./config/runtimeConfig');
+const authMiddleware = require('./middleware/authMiddleware');
 const authRoutes = require('./routes/authRoutes');
 const referenceRoutes = require('./routes/referenceRoutes');
 const eventRoutes = require('./routes/eventRoutes');
 const kebutuhanRoutes = require('./routes/kebutuhanRoutes');
 const proposalRoutes = require('./routes/proposalRoutes');
 const { posterDirectory } = require('./middleware/eventPosterUpload');
-const { proposalDirectory } = require('./middleware/proposalDocumentUpload');
+const proposalDocumentRoutes = require('./routes/proposalDocumentRoutes');
+const { drainPosterCleanup } = require('./services/posterCleanup');
+
+// Validasi konfigurasi lingkungan sebelum membuka koneksi/listener
+validateRuntimeConfig();
 
 const app = express();
 const PORT = process.env.PORT || 5000;
 
+app.disable('x-powered-by');
+if (process.env.TRUST_PROXY !== undefined && String(process.env.TRUST_PROXY).trim() !== '') {
+  const rawTrust = String(process.env.TRUST_PROXY).trim().toLowerCase();
+  if (rawTrust === 'false' || rawTrust === '0') {
+    app.set('trust proxy', false);
+  } else if (rawTrust === 'true') {
+    app.set('trust proxy', 1);
+  } else if (/^\d+$/.test(rawTrust)) {
+    app.set('trust proxy', Number(rawTrust));
+  } else {
+    app.set('trust proxy', String(process.env.TRUST_PROXY).trim());
+  }
+} else if (isReleaseRuntime()) {
+  app.set('trust proxy', 1);
+}
+
 // Middleware Global
 app.use(cors());
+app.use(enforceHttpsForNonLocalMiddleware);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// Logging sederhana untuk development
+// Logging request tersanitasi (tanpa query sensitif, header auth, token, atau email)
 app.use((req, res, next) => {
-  console.log(`[${new Date().toLocaleTimeString()}] ${req.method} ${req.originalUrl}`);
+  console.log(`[${new Date().toLocaleTimeString()}] ${req.method} ${req.path}`);
   next();
 });
 
@@ -51,36 +80,39 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-// Debug / Viewer Database MySQL Laragon
-app.get('/api/debug/db', async (req, res) => {
-  try {
-    const [users] = await pool.query('SELECT id_user, nama, email, created_at FROM users');
-    const [events] = await pool.query('SELECT * FROM events ORDER BY id_event DESC');
-    const [audiences] = await pool.query('SELECT * FROM event_target_audiences');
+// Diagnostik development terbatas: MATI secara default pada runtime biasa & release.
+// Hanya aktif bila NODE_ENV=development DAN ENABLE_DEV_DIAGNOSTICS=true, wajib JWT valid,
+// serta TIDAK PERNAH mengembalikan baris/email akun lain (hanya hitungan agregat & milik pemanggil).
+if (isDevDiagnosticsEnabled()) {
+  app.get('/api/debug/db', authMiddleware, async (req, res) => {
+    try {
+      const [[usersCnt]] = await pool.query('SELECT COUNT(*) AS total FROM users');
+      const [[eventsCnt]] = await pool.query('SELECT COUNT(*) AS total FROM events');
+      const [[ownEventsCnt]] = await pool.query(
+        'SELECT COUNT(*) AS total FROM events WHERE id_pembuat = ?',
+        [req.user.id_user]
+      );
 
-    res.status(200).json({
-      success: true,
-      database: process.env.DB_NAME || 'spontan_db',
-      host: `${process.env.DB_HOST || 'localhost'}:${process.env.DB_PORT || 3306}`,
-      timestamp: new Date().toISOString(),
-      counts: {
-        users: users.length,
-        events: events.length,
-        audiences: audiences.length
-      },
-      data: {
-        users,
-        events,
-        event_target_audiences: audiences
-      }
-    });
-  } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: 'Gagal membaca database Laragon: ' + error.message
-    });
-  }
-});
+      return res.status(200).json({
+        success: true,
+        mode: 'development-diagnostics-scoped',
+        timestamp: new Date().toISOString(),
+        callerUserId: req.user.id_user,
+        counts: {
+          totalUsers: usersCnt.total,
+          totalEvents: eventsCnt.total,
+          callerOwnedEvents: ownEventsCnt.total,
+        },
+      });
+    } catch (error) {
+      logSafeServerError('DevDiagnostics', error);
+      return res.status(500).json({
+        success: false,
+        message: 'Gagal memuat ringkasan diagnostik database.',
+      });
+    }
+  });
+}
 
 // Routing API
 app.use('/api/auth', authRoutes);
@@ -93,35 +125,41 @@ app.use('/api/event-posters', express.static(posterDirectory, {
   redirect: false,
   setHeaders: (res) => res.setHeader('X-Content-Type-Options', 'nosniff'),
 }));
-app.use('/api/proposal-documents', express.static(proposalDirectory, {
-  index: false,
-  redirect: false,
-  setHeaders: (res) => res.setHeader('X-Content-Type-Options', 'nosniff'),
-}));
+app.use('/api/proposal-documents', proposalDocumentRoutes);
 
 // 404 Route Handler
 app.use((req, res) => {
   res.status(404).json({
     success: false,
-    message: `Endpoint ${req.originalUrl} tidak ditemukan di server SPONTAN.`
+    message: `Endpoint ${req.path} tidak ditemukan di server SPONTAN.`
   });
 });
 
-// Global Error Handler
+// Global Error Handler (tanpa membocorkan pesan internal SQL/stack/token ke klien)
 app.use((err, req, res, next) => {
-  console.error('Unhandled Server Error:', err);
+  logSafeServerError('UnhandledServerError', err);
   res.status(500).json({
     success: false,
-    message: 'Terjadi kesalahan internal pada server.',
-    error: process.env.NODE_ENV === 'development' ? err.message : undefined
+    message: 'Terjadi kesalahan internal pada server.'
   });
 });
 
-app.listen(PORT, () => {
-  console.log(`===============================================`);
-  console.log(`🚀 SPONTAN Backend API running on port ${PORT}`);
-  console.log(`📡 URL: http://localhost:${PORT}`);
-  console.log(`===============================================`);
-});
+function startServer({ port = PORT, host } = {}) {
+  let posterCleanupTimer;
+  const server = app.listen(port, host, () => {
+    void drainPosterCleanup();
+    posterCleanupTimer = setInterval(() => void drainPosterCleanup(), 60 * 1000);
+    posterCleanupTimer.unref();
+    console.log(`===============================================`);
+    console.log(`🚀 SPONTAN Backend API running on port ${server.address().port}`);
+    console.log(`📡 URL: http://localhost:${server.address().port}`);
+    console.log(`===============================================`);
+  });
+  server.once('close', () => clearInterval(posterCleanupTimer));
+  return server;
+}
+
+if (require.main === module) startServer();
 
 module.exports = app;
+module.exports.startServer = startServer;

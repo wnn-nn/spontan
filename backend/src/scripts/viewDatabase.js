@@ -1,6 +1,19 @@
 const pool = require('../config/database');
+const { isReleaseRuntime, logSafeServerError } = require('../config/runtimeConfig');
+
+function maskEmail(email, unmask = false) {
+  if (unmask || typeof email !== 'string' || !email.includes('@')) return email;
+  const [local, domain] = email.split('@');
+  const visible = local.slice(0, Math.min(2, local.length));
+  return `${visible}***@${domain}`;
+}
 
 async function viewDatabase() {
+  if (isReleaseRuntime()) {
+    console.error('[SECURITY BLOCK] Skrip CLI viewDatabase hanya diizinkan pada lingkungan development lokal.');
+    process.exit(1);
+  }
+  const unmask = process.argv.includes('--unmask-local-cli');
   console.log('\n===============================================================');
   console.log('       🔍 LOG MONITOR DATABASE MYSQL (LARAGON) - SPONTAN       ');
   console.log('===============================================================\n');
@@ -32,7 +45,12 @@ async function viewDatabase() {
     if (users.length === 0) {
       console.log('   (Belum ada data user tersimpan)\n');
     } else {
-      console.table(users);
+      console.table(
+        users.map((u) => ({
+          ...u,
+          email: maskEmail(u.email, unmask),
+        }))
+      );
     }
 
     // 4. Tabel Events

@@ -2,6 +2,8 @@ const { randomUUID } = require('node:crypto');
 const { mkdir, open, rm } = require('node:fs/promises');
 const path = require('node:path');
 const multer = require('multer');
+const pool = require('../config/database');
+const { logSafeServerError } = require('../config/runtimeConfig');
 
 const maxProposalBytes = 10 * 1024 * 1024; // 10 MB (PRD v1.1 §3.1.D.2)
 const proposalDirectory = process.env.PROPOSAL_DOC_DIR
@@ -67,9 +69,14 @@ async function saveProposalDocument(file) {
 async function removeProposalDocument(reference) {
   if (!reference || !String(reference).startsWith(proposalReferencePrefix)) return;
   try {
+    const [references] = await pool.query(
+      'SELECT 1 FROM proposals WHERE file_dokumen IN (?, ?) LIMIT 1',
+      [reference, '/api/' + reference]
+    );
+    if (references.length) return;
     await rm(path.join(proposalDirectory, path.basename(reference)), { force: true });
   } catch (error) {
-    console.error('Gagal membersihkan dokumen proposal:', error);
+    logSafeServerError('ProposalDocCleanup', error);
   }
 }
 

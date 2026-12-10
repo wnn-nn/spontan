@@ -1,5 +1,3 @@
-const { randomUUID } = require('node:crypto');
-const { mkdir, open, rm } = require('node:fs/promises');
 const path = require('node:path');
 const multer = require('multer');
 
@@ -7,7 +5,6 @@ const maxPosterBytes = 5 * 1024 * 1024;
 const posterDirectory = process.env.EVENT_POSTER_DIR
   ? path.resolve(process.env.EVENT_POSTER_DIR)
   : path.join(__dirname, '../../uploads/event-posters');
-const posterReferencePrefix = 'event-posters/';
 const formatMessage = 'Pilih foto JPG, JPEG, atau PNG yang valid.';
 const sizeMessage = 'Ukuran foto poster maksimal 5 MB. Pilih foto yang lebih kecil.';
 const pngHeader = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
@@ -60,30 +57,4 @@ function eventPosterUpload(req, res, next) {
   });
 }
 
-async function saveEventPoster(file) {
-  const name = randomUUID() + file.extension;
-  const location = path.join(posterDirectory, name);
-  await mkdir(posterDirectory, { recursive: true });
-  const handle = await open(location, 'wx');
-  try {
-    try {
-      await handle.writeFile(file.buffer);
-    } finally {
-      await handle.close();
-    }
-  } catch (error) {
-    await removeEventPoster(posterReferencePrefix + name);
-    throw error;
-  }
-  return posterReferencePrefix + name;
-}
-
-async function removeEventPoster(reference) {
-  try {
-    await rm(path.join(posterDirectory, path.basename(reference)), { force: true });
-  } catch (error) {
-    console.error('Gagal membersihkan foto poster event:', error);
-  }
-}
-
-module.exports = { eventPosterUpload, posterDirectory, saveEventPoster, removeEventPoster };
+module.exports = { eventPosterUpload, posterDirectory };

@@ -1,4 +1,5 @@
-const pool = require('../config/database');
+const { query, childMutation } = require('../services/childMutation');
+const { MutationError } = require('../services/eventTransaction');
 
 const JENIS_KEBUTUHAN = ['Dana', 'Barang', 'Media Partner', 'Lainnya'];
 const STATUS_KEBUTUHAN = ['Terbuka', 'Terpenuhi'];
@@ -32,21 +33,23 @@ function formatKebutuhan(row) {
   };
 }
 
-function handle(action) {
+function handle(action, mutating = true) {
   return async (req, res, next) => {
     try {
-      await action(req, res);
+      if (mutating) await childMutation(req, res, 'kebutuhan', action);
+      else await action(req, res);
     } catch (error) {
-      if (!(error instanceof KebutuhanError)) return next(error);
-      res.status(error.status).json({ success: false, message: error.message });
+      if (!(error instanceof KebutuhanError || error instanceof MutationError)) return next(error);
+      res.status(error.status).json({ success: false, message: error.message,
+        ...(error.commitUncertain ? { code: 'COMMIT_UNCERTAIN', refresh_required: true } : {}) });
     }
   };
 }
 
 async function ensureEventOwned(userId, rawEventId) {
   const idEvent = parsePositiveInt(rawEventId, 'ID event');
-  const [rows] = await pool.query(
-    'SELECT id_event FROM events WHERE id_event = ? AND id_pembuat = ?',
+  const [rows] = await query(
+    'SELECT id_event FROM events WHERE id_event = ? AND id_pembuat = ? AND archived_at IS NULL',
     [idEvent, userId]
   );
   if (!rows.length) {
@@ -106,13 +109,13 @@ const getKebutuhanByEvent = handle(async (req, res) => {
   const rawEventId = req.query.id_event ?? req.query.event_id;
   const idEvent = await ensureEventOwned(req.user.id_user, rawEventId);
 
-  const [rows] = await pool.query(
+  const [rows] = await query(
     'SELECT * FROM kebutuhan_sponsorship WHERE id_event = ? ORDER BY id_kebutuhan DESC',
     [idEvent]
   );
 
   res.json({ success: true, data: rows.map(formatKebutuhan) });
-});
+}, false);
 
 // POST /api/kebutuhan
 const createKebutuhan = handle(async (req, res) => {
@@ -120,12 +123,12 @@ const createKebutuhan = handle(async (req, res) => {
   const idEvent = await ensureEventOwned(req.user.id_user, body.id_event ?? body.event_id);
   const fields = validateKebutuhanPayload(body, { creating: true });
 
-  const [result] = await pool.query(
+  const [result] = await query(
     'INSERT INTO kebutuhan_sponsorship SET ?',
     { id_event: idEvent, ...fields }
   );
 
-  const [rows] = await pool.query(
+  const [rows] = await query(
     'SELECT * FROM kebutuhan_sponsorship WHERE id_kebutuhan = ?',
     [result.insertId]
   );
@@ -140,7 +143,7 @@ const createKebutuhan = handle(async (req, res) => {
 // PUT /api/kebutuhan/:id
 const updateKebutuhan = handle(async (req, res) => {
   const idKebutuhan = parsePositiveInt(req.params.id, 'ID kebutuhan');
-  const [existingRows] = await pool.query(
+  const [existingRows] = await query(
     `SELECT k.* FROM kebutuhan_sponsorship k
      INNER JOIN events e ON e.id_event = k.id_event
      WHERE k.id_kebutuhan = ? AND e.id_pembuat = ?`,
@@ -153,13 +156,13 @@ const updateKebutuhan = handle(async (req, res) => {
 
   const fields = validateKebutuhanPayload(req.body || {}, { creating: false });
   if (Object.keys(fields).length > 0) {
-    await pool.query(
+    await query(
       'UPDATE kebutuhan_sponsorship SET ? WHERE id_kebutuhan = ?',
       [fields, idKebutuhan]
     );
   }
 
-  const [updatedRows] = await pool.query(
+  const [updatedRows] = await query(
     'SELECT * FROM kebutuhan_sponsorship WHERE id_kebutuhan = ?',
     [idKebutuhan]
   );
@@ -174,7 +177,7 @@ const updateKebutuhan = handle(async (req, res) => {
 // DELETE /api/kebutuhan/:id
 const deleteKebutuhan = handle(async (req, res) => {
   const idKebutuhan = parsePositiveInt(req.params.id, 'ID kebutuhan');
-  const [existingRows] = await pool.query(
+  const [existingRows] = await query(
     `SELECT k.id_kebutuhan FROM kebutuhan_sponsorship k
      INNER JOIN events e ON e.id_event = k.id_event
      WHERE k.id_kebutuhan = ? AND e.id_pembuat = ?`,
@@ -185,7 +188,7 @@ const deleteKebutuhan = handle(async (req, res) => {
     throw new KebutuhanError(404, 'Kebutuhan sponsorship tidak ditemukan atau bukan milik Anda.');
   }
 
-  await pool.query('DELETE FROM kebutuhan_sponsorship WHERE id_kebutuhan = ?', [idKebutuhan]);
+  await query('DELETE FROM kebutuhan_sponsorship WHERE id_kebutuhan = ?', [idKebutuhan]);
 
   res.json({
     success: true,
