@@ -1,0 +1,12 @@
+[
+    {
+        "file":  ".phase4-build\\apk\\spontan-main-phase5.apk",
+        "sha256":  "c9abe91c5063b1086a00dcba0c226e12ece44ea11628409afadb4097f151d3e3",
+        "bytes":  208065955
+    },
+    {
+        "file":  ".phase4-build\\apk\\spontan-phase5-qa.apk",
+        "sha256":  "4446b8ceec257b05414796c9fc3003a3aba7eace284eae0a2b99f332a9553669",
+        "bytes":  167988986
+    }
+]

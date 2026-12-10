@@ -1,0 +1,81 @@
+{
+    "verified_at":  "2026-12-10T00:30:00.0000000Z",
+    "status":  "local_and_physical_android_qa_passed_external_team_and_tidb_gates_open",
+    "base_commit":  "4e22637d9d4d63d15aae042a504b9292c7ff4d77",
+    "branch":  "phase1-modul1-baseline",
+    "code_commits":  {
+                         "backend":  "cfd2e5f",
+                         "mobile":  "9d3b9eb",
+                         "tests_and_tooling":  "5e7aacf"
+                     },
+    "source_fingerprint":  "bbdd82e633454eb19826ad77cfc1d6fd4dd18bd898ecf2cea9307ffe5c9eea69",
+    "source_files":  158,
+    "automated":  {
+                      "analyze":  "no issues",
+                      "flutter_vm":  "110/110",
+                      "flutter_modul2_modul3_phase5_regression":  "36/36",
+                      "backend_validation":  "167/167",
+                      "auth_http_mysql":  "16/16",
+                      "event_poster_retention_http_mysql":  "45/45",
+                      "event_transactions_notifications":  "51/51",
+                      "integration_http_mysql_media":  "36/36",
+                      "readiness_security":  "9/9",
+                      "baseline_smoke":  "18/18",
+                      "signing_negative_guard":  "passed: assembleRelease refused absent external key",
+                      "main_debug_apk":  "built and applicationId verified (com.spontan.spontan)",
+                      "main_debug_apk_sha256":  "c9abe91c5063b1086a00dcba0c226e12ece44ea11628409afadb4097f151d3e3",
+                      "qa_debug_apk":  "built and applicationId verified (com.spontan.spontan.phase5qa)",
+                      "qa_debug_apk_sha256":  "4446b8ceec257b05414796c9fc3003a3aba7eace284eae0a2b99f332a9553669"
+                  },
+    "android":  {
+                    "device_model":  "2602DPT53G",
+                    "target_api":  36,
+                    "qa_installed":  true,
+                    "download_checksum_verified":  true,
+                    "t_e2e_01_scenarios":  "8/8 passed",
+                    "t_e2e_02_cold_start_tap":  "passed (PID 13705 killed -> shade tap spawned PID 17532 -> Detail Event)",
+                    "t_e2e_02_h7_schedule_and_cancel":  "passed (RTC_WAKEUP 2026-12-11 09:00:00 WIB registered and cancelled on Selesai; HyperOS deep-idle/reboot OEM power_pending caveat documented)",
+                    "qa_db_final_aggregates":  {
+                                                   "users":  4,
+                                                   "events":  1,
+                                                   "needs":  1,
+                                                   "proposals":  0,
+                                                   "pending_cleanup":  0,
+                                                   "managed_poster_files":  0
+                                               },
+                    "main_db_untouched_aggregates":  {
+                                                         "users":  5,
+                                                         "events":  7,
+                                                         "audiences":  8,
+                                                         "needs":  1,
+                                                         "proposals":  3
+                                                     },
+                    "personal_data_or_tokens_exported":  false
+                },
+    "external":  {
+                     "retention_p3_3":  "candidate Option A (soft archive archived_at) implemented & locally verified; awaiting formal Dhyva and Wanda sign-off",
+                     "modul2_review_p5_2":  "open (awaiting Dhyva review of 13 shared files; T-REG-M2 local checks passed 100%)",
+                     "wanda_branch":  "progress1-wanda",
+                     "wanda_verified_sha":  "00ac205323ffbeb39c1256a52a2cb81c91d96429",
+                     "bookmark_backend_found_in_checked_branch":  false,
+                     "modul3_bookmark_p5_3":  "blocked (awaiting Wanda sponsor_tersimpan API contract/branch; T-REG-M3 local stub checks passed 100%)",
+                     "tidb_cluster_acceptance":  "not run (Phase 6 Mode 7B)",
+                     "team_review":  "not signed off",
+                     "release_positive_signing_and_restore":  "not run (Phase 6 Mode 7B)",
+                     "main_remote_verified_sha":  "4e22637d9d4d63d15aae042a504b9292c7ff4d77"
+                 },
+    "unchanged_constraints":  [
+                                  "No main DB (spontan_db) reset or mutation",
+                                  "No destructive FK change on proposals",
+                                  "No unilateral Modul 3 bookmark backend or dummy API",
+                                  "No push, PR or merge without explicit user approval",
+                                  "No cloud provisioning or migration"
+                              ],
+    "limitations":  [
+                        "HyperOS OEM battery policy may defer deep-idle/post-reboot inexact alarms (bucket=40) unless set to Unrestricted",
+                        "P5.2 awaits Dhyva review and sign-off on 13 shared Modul 2 files",
+                        "P5.3 remains blocked until Wanda delivers sponsor_tersimpan backend contract/endpoint",
+                        "P3.3 Option A awaits formal Dhyva and Wanda sign-off",
+                        "P6.1 positive release signing/restore drill and P6.2 real TiDB TLS cluster acceptance remain open for Mode 7B"
+                    ]
+}

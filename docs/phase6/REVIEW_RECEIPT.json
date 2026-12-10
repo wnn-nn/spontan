@@ -1,0 +1,16 @@
+{
+    "base_commit":  "4e22637d9d4d63d15aae042a504b9292c7ff4d77",
+    "fingerprint":  "710e642f54a43eed6eacc3b3f9d762bdc3f717b4d79225d4353b6bb6dafc10f7",
+    "source_files":  288,
+    "stage":  ".phase6-review/candidate-1796813210343",
+    "copied_bytes_verified":  true,
+    "potential_secret_blockers":  0,
+    "scope":  "local review snapshot only; P5.1, team review, and TiDB acceptance are separate gates",
+    "created_at":  "2026-12-09T10:46:51.255Z",
+    "archive":  {
+                    "path":  ".phase6-review/candidate-1796813210343.zip",
+                    "sha256":  "df5d25c084c239a0ef3072ce8c7a13f76f9e08c7e755dc29cdd3f1a8c6456417",
+                    "source_hashes_verified_inside_archive":  true,
+                    "includes_current_master_evidence":  true
+                }
+}

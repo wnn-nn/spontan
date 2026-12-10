@@ -1,0 +1,168 @@
+{
+  "started_at": "2026-12-09T10:47:58.100Z",
+  "database": "spontan_phase5_18016_1796813278024_test",
+  "transport": "production Express HTTP + MySQL + media",
+  "checks": [
+    {
+      "name": "P6 bootstrap default creates no demo credentials",
+      "passed": true
+    },
+    {
+      "name": "P6 additive bootstrap can be rerun without data loss",
+      "passed": true
+    },
+    {
+      "name": "T5.1 register synthetic account A",
+      "passed": true,
+      "http": 201
+    },
+    {
+      "name": "T5.1 bcrypt login A",
+      "passed": true,
+      "http": 200
+    },
+    {
+      "name": "T5.1 register synthetic account B",
+      "passed": true,
+      "http": 201
+    },
+    {
+      "name": "T5.1 bcrypt login B",
+      "passed": true,
+      "http": 200
+    },
+    {
+      "name": "T5.1 DB stores bcrypt hashes, not plaintext",
+      "passed": true
+    },
+    {
+      "name": "T5.1 wrong password rejected",
+      "passed": true
+    },
+    {
+      "name": "T5.1 cross-account event read blocked",
+      "passed": true
+    },
+    {
+      "name": "T5.2 need references confirmed event",
+      "passed": true
+    },
+    {
+      "name": "T5.2 cross-account need write blocked",
+      "passed": true
+    },
+    {
+      "name": "T5.2 real PDF upload creates draft",
+      "passed": true
+    },
+    {
+      "name": "T5.2 PDF anonymous access rejected",
+      "passed": true
+    },
+    {
+      "name": "T5.2 PDF account B access rejected",
+      "passed": true
+    },
+    {
+      "name": "T5.2 account B cannot claim another PDF by filename",
+      "passed": true
+    },
+    {
+      "name": "T5.2 owner downloads identical PDF privately",
+      "passed": true,
+      "http": 200,
+      "sha256": "7eddd2f4821e58fc3c8021fa4378fc1996454532a24d13b0de984e5ee9d0bf2f"
+    },
+    {
+      "name": "T5.2 duplicate multipart rejected",
+      "passed": true
+    },
+    {
+      "name": "T5.2 duplicate upload leaves no orphan PDF",
+      "passed": true
+    },
+    {
+      "name": "T5.2 PDF replacement removes old managed file",
+      "passed": true
+    },
+    {
+      "name": "T5.2 old PDF reference cannot be downloaded",
+      "passed": true
+    },
+    {
+      "name": "T5.2 submit draft -> Pending",
+      "passed": true
+    },
+    {
+      "name": "T5.2 Pending blocks event deletion",
+      "passed": true,
+      "http": 403
+    },
+    {
+      "name": "T5.2 simulation endpoint closed by default",
+      "passed": true
+    },
+    {
+      "name": "T5.2 simulation cannot be enabled in release",
+      "passed": true
+    },
+    {
+      "name": "T5.3 cancel requires a valid reason",
+      "passed": true
+    },
+    {
+      "name": "T5.3 real tracking API retains Cancelled reason",
+      "passed": true
+    },
+    {
+      "name": "T5.3 refresh retains cancelled history and PDF",
+      "passed": true
+    },
+    {
+      "name": "T5.2 cancelled PDF still owner-readable",
+      "passed": true
+    },
+    {
+      "name": "T5.3 account B cannot read tracking history",
+      "passed": true
+    },
+    {
+      "name": "T5.2 failed PDF replacement rolls back row and new file",
+      "passed": true
+    },
+    {
+      "name": "T5.2 rollback preserves original readable PDF",
+      "passed": true
+    },
+    {
+      "name": "T5.2 removing Draft attachment cleans its managed PDF",
+      "passed": true
+    },
+    {
+      "name": "T5.2 deleting Draft removes its PDF",
+      "passed": true
+    },
+    {
+      "name": "T5.2 deleting legacy shared draft preserves referenced history PDF",
+      "passed": true
+    },
+    {
+      "name": "T5.2 aggregate rows/media stay consistent",
+      "passed": true
+    }
+  ],
+  "entities": {
+    "owner_a": 1,
+    "owner_b": 2,
+    "event_a": 1,
+    "proposal": "1"
+  },
+  "aggregates": {
+    "events": 2,
+    "needs": 1,
+    "proposals": 1,
+    "managed_pdf_files": 1
+  },
+  "finished_at": "2026-12-09T10:48:00.981Z",
+  "cleaned_up": true
+}

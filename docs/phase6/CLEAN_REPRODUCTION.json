@@ -1,0 +1,23 @@
+{
+    "verified_at":  "2026-12-09T10:56:23.6388042Z",
+    "source_fingerprint":  "710e642f54a43eed6eacc3b3f9d762bdc3f717b4d79225d4353b6bb6dafc10f7",
+    "source_files":  288,
+    "source_files_changed":  0,
+    "evidence":  "See docs/MASTER_VERIFICATION.json for current audit; source copy + same host SDK/caches",
+    "checks":  {
+                   "new_source_directory":  true,
+                   "copied_env_or_dependencies":  false,
+                   "npm_ci":  "101 locked packages, ignore-scripts",
+                   "flutter_pub":  "offline",
+                   "shared_host_sdk_caches":  true,
+                   "analyze":  "no issues",
+                   "flutter_vm":  "103/103",
+                   "readiness":  "7/7",
+                   "http_mysql_media":  "35/35",
+                   "temporary_db_media_removed":  true,
+                   "source_files_changed":  0,
+                   "main_debug_apk_sha256":  "0a760665dad0c2429fbb0eb5c55a934bd14dd8d552752ed4b93ca26c71e3ea40",
+                   "bit_for_bit_reproducibility_claim":  false
+               },
+    "release_acceptance":  "open, not implied by debug build"
+}

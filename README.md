@@ -1,6 +1,14 @@
 # PROYEK SPONTAN — SPONSORSHIP PLATFORM MAHASISWA
 **Practical Challenge: Workflow Pembuatan Event**
 
+> **Kandidat review Modul 1:** bukti otomatis Phase 5 lulus, tetapi penerimaan
+> Android penuh, integrasi bookmark Wanda, keputusan retensi P3.3, dan penerimaan
+> TiDB masih terbuka. Lihat [paket review Phase 6](docs/phase6/PAKET_REVIEW_MODUL1.md)
+> serta [hasil QA Phase 5](docs/phase5/QA_ANDROID_INTEGRASI_PHASE5.md).
+> Status terbaru tiap task dan perbaikannya ada pada [Master Task Checklist](docs/MASTER_TASK_CHECKLIST.md).
+> Instruksi bootstrap/demo di bawah hanya untuk development lokal. Jangan gunakan
+> `init-db` untuk bootstrap rilis/cloud sebelum gate bootstrap dan TLS ditutup.
+
 ---
 
 ## 📁 Struktur Direktori Proyek
@@ -50,11 +58,13 @@ tbpmobindividu/
    DB_PASSWORD=
    DB_NAME=spontan_db
    ```
-4. Jalankan perintah inisialisasi database (ini akan otomatis membuat database `spontan_db`, tabel-tabel, dan 1 user demo):
+4. Jalankan inisialisasi database lokal (schema/migrasi aditif; tanpa user demo secara default):
    ```bash
    npm run init-db
    ```
-   *User demo siap pakai:*
+   Daftar akun melalui aplikasi. Jika membutuhkan fixture demo lokal, set
+   `ENABLE_DEV_SEED=true` pada environment development sebelum `init-db`;
+   flag ini selalu diabaikan pada production/release. Akun contoh khusus mode itu:
    * Email: `dhyva@student.unand.ac.id`
    * Password: `password123`
 5. Jalankan server backend:
@@ -73,10 +83,11 @@ tbpmobindividu/
    ```bash
    cd mobile
    ```
-2. Jalankan aplikasi ke emulator Android, Chrome, atau perangkat fisik:
+2. Jalankan aplikasi ke emulator Android atau perangkat Android fisik:
    ```bash
    flutter run
    ```
+   Chrome/platform lain belum menjadi target penerimaan baseline ini.
 
 ---
 
@@ -91,7 +102,7 @@ tbpmobindividu/
    * Target Audience: Multi-select dengan FilterChips (minimal 1 pilihan).
    * Tanggal: Tanggal mulai & selesai (tanggal selesai $\ge$ tanggal mulai).
    * Lokasi: Wajib diisi.
-   * Estimasi Peserta: Wajib angka integer $> 0$.
+   * Estimasi Peserta: Wajib angka integer minimal 10.
 5. **Penyimpanan Atomik:** Menekan tombol "Buat Event" mengirimkan data dengan token JWT ke backend. Backend melakukan transaksi database atomik pada tabel `events` dan `event_target_audiences`.
 6. **Result & Feedback:**
    * Objek `Event` dikembalikan ke `EventListScreen` melalui `Navigator.pop(context, createdEvent)`.

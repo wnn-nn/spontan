@@ -1,0 +1,639 @@
+{
+    "base_commit":  "5e7aacf2baed38fc2fa8e3424dd598d551a48009",
+    "source":  "committed candidate on branch phase1-modul1-baseline",
+    "captured_at":  "2026-12-10T00:29:31.6951054Z",
+    "files":  [
+                  {
+                      "path":  "backend/package.json",
+                      "sha256":  "3d241d429eb737d5b8ea61b0cde608e8c5f21015b13cfaaf7ecfc4f2a2d2204c"
+                  },
+                  {
+                      "path":  "backend/package-lock.json",
+                      "sha256":  "8f709fa32c5403c23105d42ee251c26b81879d15eef33ceba94e15709f9054b7"
+                  },
+                  {
+                      "path":  "backend/src/config/database.js",
+                      "sha256":  "446518236714f5a8d83b957c42b8dc4fc67cff452106d6ad1560b2fffd821801"
+                  },
+                  {
+                      "path":  "backend/src/config/databaseOptions.js",
+                      "sha256":  "b55a03b304051e18fad000a4919e220d973807682561a1c48e56686552908b37"
+                  },
+                  {
+                      "path":  "backend/src/config/runtimeConfig.js",
+                      "sha256":  "b8759d15658e7eeeddf6358b97f280343417e04d43fbb57461ecd8f8c32c6630"
+                  },
+                  {
+                      "path":  "backend/src/constants/referenceData.js",
+                      "sha256":  "505e4cb84bcbb86da580cee45c4687a232a0090325baece683a5e1c115e64c8d"
+                  },
+                  {
+                      "path":  "backend/src/controllers/authController.js",
+                      "sha256":  "83c5f2bfd458088927b6a373af02d48aa47205506295eeb14506c49b4c116c81"
+                  },
+                  {
+                      "path":  "backend/src/controllers/eventController.js",
+                      "sha256":  "00736bf66374f37d47ce7879478a024ef94e49263607aadba03c3b0ac47006aa"
+                  },
+                  {
+                      "path":  "backend/src/controllers/kebutuhanController.js",
+                      "sha256":  "c480de4592e0faadbd276d44972a409fea39f96d8486930a13786262ab85242b"
+                  },
+                  {
+                      "path":  "backend/src/controllers/proposalController.js",
+                      "sha256":  "f8d17713afdcf933732389a039e32240ac6ae3eccba414efd02105453fdabadb"
+                  },
+                  {
+                      "path":  "backend/src/controllers/referenceController.js",
+                      "sha256":  "fef07368906ac463611b012b5abae52cac4a1f92b925ee1f5aac1d497e487a2d"
+                  },
+                  {
+                      "path":  "backend/src/middleware/authMiddleware.js",
+                      "sha256":  "3432375545181efbda44b769dbf04d3f1196574cb7e70a0cb78dafea502660c8"
+                  },
+                  {
+                      "path":  "backend/src/middleware/eventPosterUpload.js",
+                      "sha256":  "ba14dce2abe94711d9d5bda823451b3860d44e37ad4c37fc227d44e2753dc3a8"
+                  },
+                  {
+                      "path":  "backend/src/middleware/loginRateLimiter.js",
+                      "sha256":  "70105f0dbe3a7ccbfd5bcfab66b696afbd25d1c8490b530871c881f499186b0e"
+                  },
+                  {
+                      "path":  "backend/src/middleware/proposalDocumentUpload.js",
+                      "sha256":  "c96a91da2f0b1b75ead2377aef78b44699a57ee4676d18e2bc800edf7e23dc23"
+                  },
+                  {
+                      "path":  "backend/src/routes/authRoutes.js",
+                      "sha256":  "7588ffab4a384a96ffefab425384e8eb990e66b150e0b9dee9b76f6691e152e1"
+                  },
+                  {
+                      "path":  "backend/src/routes/eventRoutes.js",
+                      "sha256":  "3ab358eba279513f64441e7ea0d8485b3de21d9e4185c2c2c915684608122278"
+                  },
+                  {
+                      "path":  "backend/src/routes/kebutuhanRoutes.js",
+                      "sha256":  "bbc1b94e0f5c6a9ec79f333047404e7fb6f61ceb23c31a840e314300c8835459"
+                  },
+                  {
+                      "path":  "backend/src/routes/proposalDocumentRoutes.js",
+                      "sha256":  "7ebfee6fcc30dafcafb147050da6180fa838885e4d8ae235918bfba8a851146d"
+                  },
+                  {
+                      "path":  "backend/src/routes/proposalRoutes.js",
+                      "sha256":  "6fec2d36ec47d0681ccfa1cf123d2badaa742ae2db6f156130760a695db1a672"
+                  },
+                  {
+                      "path":  "backend/src/routes/referenceRoutes.js",
+                      "sha256":  "67661fed70c5936ebe8c398af5fdd0ecb64b3274650800f7000484ece7f23854"
+                  },
+                  {
+                      "path":  "backend/src/scripts/cleanupEventPosters.js",
+                      "sha256":  "504c9e17958cd38545a8bccb8a5e1b5e78b2e94330c1b51f933c9049abea3715"
+                  },
+                  {
+                      "path":  "backend/src/scripts/initDb.js",
+                      "sha256":  "ea802e70186379c5716faa4d7023c46204daf9348ba1f3256c3e7a9216a56b1d"
+                  },
+                  {
+                      "path":  "backend/src/scripts/migratePhase3.js",
+                      "sha256":  "01a4416f46fcabf2d25367f0237a2f20a57e56d213cc3c5efaccfdc113c41092"
+                  },
+                  {
+                      "path":  "backend/src/scripts/migratePhase3Retention.js",
+                      "sha256":  "90a9f9c95db8f76c3cc02aefdab013887d2e015135f1b115c2957982bcaeaf4e"
+                  },
+                  {
+                      "path":  "backend/src/scripts/migratePhase4.js",
+                      "sha256":  "a52fe8079f53b72e211990c2a4cde21e747342dcc3eacbc74ad329f7ac5ec1ee"
+                  },
+                  {
+                      "path":  "backend/src/scripts/modul1TestFixtures.js",
+                      "sha256":  "6dcbefd6dcf71e158274f9572ab7db9387c8468eae0d12f5e44c9c7b43e5dc05"
+                  },
+                  {
+                      "path":  "backend/src/scripts/phase5QaServer.js",
+                      "sha256":  "130a810bc50d958bcf0d523d0e8860524d73130556a034843e8ad43686f9af3c"
+                  },
+                  {
+                      "path":  "backend/src/scripts/resetModul1TestDataset.js",
+                      "sha256":  "f8fdc8986bb88722464916b12fd399a1526efc225d13c9c787b0f8212cdfa024"
+                  },
+                  {
+                      "path":  "backend/src/scripts/smokePhase1Baseline.js",
+                      "sha256":  "8e1e05f8a204711758f2f9d74cf8676c7a93f46a3efd5bcdfb4b876067c80a81"
+                  },
+                  {
+                      "path":  "backend/src/scripts/testModul1Validation.js",
+                      "sha256":  "575f83f1b1d28ef93982d45257a85b84fc2803b796ca397bfaceeb6c77363966"
+                  },
+                  {
+                      "path":  "backend/src/scripts/testPhase2AccountSecurity.js",
+                      "sha256":  "2d220ae06ebd5be63b56436246622a4234a43c0a89f350285bddcad925e80840"
+                  },
+                  {
+                      "path":  "backend/src/scripts/testPhase3Events.js",
+                      "sha256":  "e81662ee202304907e7190ec68acdd4e14d7e45b12d74e4c2a5b8010ae6698f1"
+                  },
+                  {
+                      "path":  "backend/src/scripts/testPhase4EventVersions.js",
+                      "sha256":  "3a90069141c07c09a6d472ef60f51ab8f47c721f8e90e7b1414f06b7997e5b45"
+                  },
+                  {
+                      "path":  "backend/src/scripts/testPhase5Integration.js",
+                      "sha256":  "f5b67a1b8bac553d64a333408a2818be4b84913605129a976f84bcf98f499a26"
+                  },
+                  {
+                      "path":  "backend/src/scripts/viewDatabase.js",
+                      "sha256":  "8826c5768f215e15d81055b582f289dfe02e2347a09a71a760d409490845d377"
+                  },
+                  {
+                      "path":  "backend/src/server.js",
+                      "sha256":  "2858fe29026150f45fb734100cdbd3950988fd50b58a0d5456bc17625e164ead"
+                  },
+                  {
+                      "path":  "backend/src/services/childMutation.js",
+                      "sha256":  "0214c754289bc96302bc503bd682d6680660e62017686417d68da6806f3071b2"
+                  },
+                  {
+                      "path":  "backend/src/services/eventTransaction.js",
+                      "sha256":  "239dc0672134a8f0b2ed7c91e639d231ba6329e2ac940faaeaa01f10b8fa64b3"
+                  },
+                  {
+                      "path":  "backend/src/services/posterCleanup.js",
+                      "sha256":  "ea491bc7112ea39ec7f8f34b68179dc816e184fb67427ca0ea0458a139be26dc"
+                  },
+                  {
+                      "path":  "backend/src/utils/descriptionValidator.js",
+                      "sha256":  "b8710d2114fb8e5017e025497f148df66da30364a925967ee367cda2c08617be"
+                  },
+                  {
+                      "path":  "backend/src/utils/productCalendar.js",
+                      "sha256":  "fed597c1b1193e057834da1a6b8a761e93e79d71b6e2dac6beaafe8dbf0e655e"
+                  },
+                  {
+                      "path":  "backend/src/utils/titleValidator.js",
+                      "sha256":  "f875be692fec8cacbb35b0e656ca715ea686fa9516621216928a5630a9f8212c"
+                  },
+                  {
+                      "path":  "backend/test/master_checklist_security.test.js",
+                      "sha256":  "f8225f45a88061439be3ac0eb3edb3952bf72faa585ab702072d0ce386cbe17b"
+                  },
+                  {
+                      "path":  "backend/test/poster_upload.integration.test.js",
+                      "sha256":  "31b27590359d25701f67a56bd831bb2f6672c2fbb3054fc4b38cab49052eb4e7"
+                  },
+                  {
+                      "path":  "mobile/analysis_options.yaml",
+                      "sha256":  "98d70dd5a9033911f40e2e7f3ff9d74618e2aa13652990efe860ed0fe1cedfa9"
+                  },
+                  {
+                      "path":  "mobile/android/.gitignore",
+                      "sha256":  "c9af75dbc2c8aa867476a09426c80b178c4aeed8b9393ae48503eedfa3273d71"
+                  },
+                  {
+                      "path":  "mobile/android/app/build.gradle.kts",
+                      "sha256":  "c9804b0d4b3a92e824d1f1de12897cc19a9432dc958f13b776e2dfb6d9ab1958"
+                  },
+                  {
+                      "path":  "mobile/android/app/google-services.json",
+                      "sha256":  "1863c571e698d260fc795cc3caa025c404f7c616f86d9487945821f31c53fdda"
+                  },
+                  {
+                      "path":  "mobile/android/app/src/debug/AndroidManifest.xml",
+                      "sha256":  "a4422718626be3d8de1b1072fbaafba6c8742baf5c6f9bb230159b86e6e318a7"
+                  },
+                  {
+                      "path":  "mobile/android/app/src/main/AndroidManifest.xml",
+                      "sha256":  "b3c32f1c3334ae1e3b0312d8bf9e98daa391ca2e849e4aa039cc4ff8a939cb0c"
+                  },
+                  {
+                      "path":  "mobile/android/app/src/main/kotlin/com/spontan/spontan/MainActivity.kt",
+                      "sha256":  "dc8134b65f047cd94f2d786a05cb39c43624c8ede7c40c970fc48013f71f518b"
+                  },
+                  {
+                      "path":  "mobile/android/app/src/main/res/drawable/launch_background.xml",
+                      "sha256":  "2df60e2cfbee873ce2858088cf003e6b93498f2f568476da437610467ea1a9d7"
+                  },
+                  {
+                      "path":  "mobile/android/app/src/main/res/drawable-v21/launch_background.xml",
+                      "sha256":  "dca312ec77de83e43ef70a825c299b51451247286c29167d62f19165750b8793"
+                  },
+                  {
+                      "path":  "mobile/android/app/src/main/res/mipmap-hdpi/ic_launcher.png",
+                      "sha256":  "e86584d5b75be1c32a8b1b73c1c20289e0e679a597c0ec88b7bf81b9d2471aba"
+                  },
+                  {
+                      "path":  "mobile/android/app/src/main/res/mipmap-mdpi/ic_launcher.png",
+                      "sha256":  "d76010f1184e7ee38b168d191397b4c3a041ad28a9c3807fb5e6c71b95de07e1"
+                  },
+                  {
+                      "path":  "mobile/android/app/src/main/res/mipmap-xhdpi/ic_launcher.png",
+                      "sha256":  "840967e5dbe31fe8ddeb16eb730d60ba8db24370a96623f0ab5c493c5fc5cefb"
+                  },
+                  {
+                      "path":  "mobile/android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png",
+                      "sha256":  "da5a15385152dfe16049de0da457a522c6aac36abc9af3d6b007e432c06e0388"
+                  },
+                  {
+                      "path":  "mobile/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png",
+                      "sha256":  "6947a3a2da5438fdf5e18da6d9a5b001ee9b9fd3981fb5e17abc9cc46a10dcfa"
+                  },
+                  {
+                      "path":  "mobile/android/app/src/main/res/values/styles.xml",
+                      "sha256":  "cca15a99b59380a548bf6a890f7ca5380ee509b1f9bbb2f5f9ec3589fa25c2f7"
+                  },
+                  {
+                      "path":  "mobile/android/app/src/main/res/values-night/styles.xml",
+                      "sha256":  "ea763597dc1a84c8034251caee98d7753e0fbf57340ffc94677427de4b537516"
+                  },
+                  {
+                      "path":  "mobile/android/app/src/phase4Probe/AndroidManifest.xml",
+                      "sha256":  "30c479c8260a513cacb625d3456825a4a54c648dcebe0dc5c7d9d2edca7b6287"
+                  },
+                  {
+                      "path":  "mobile/android/app/src/phase5Qa/AndroidManifest.xml",
+                      "sha256":  "2ff2ea92b67d212b4cf68e9bcfa3263a7bc702724e8e38163e2f9c438f5f5435"
+                  },
+                  {
+                      "path":  "mobile/android/app/src/profile/AndroidManifest.xml",
+                      "sha256":  "b01a4541a8144c15bc617bab7eb267c99fa1476368fbbda5a12cdbf4e316a34c"
+                  },
+                  {
+                      "path":  "mobile/android/build.gradle.kts",
+                      "sha256":  "e3b02383697f6bea228f8d5513b2541251ce8b2775f8173a7a4198fc6446f1b5"
+                  },
+                  {
+                      "path":  "mobile/android/gradle.properties",
+                      "sha256":  "7eb275e9017d33c9281c056c4e9676a0fdd889321bcbb745822c83732b07d339"
+                  },
+                  {
+                      "path":  "mobile/android/gradle/wrapper/gradle-wrapper.properties",
+                      "sha256":  "594a00250ef7a36609a01f3263bf5ed63963afaf9ca9f82f2cd1de0f6f056383"
+                  },
+                  {
+                      "path":  "mobile/android/settings.gradle.kts",
+                      "sha256":  "6381f96e137c8f789c62c6256432d20879611553ebd1518ef6c922158a068a69"
+                  },
+                  {
+                      "path":  "mobile/lib/core/camera/camera_capture_dialog.dart",
+                      "sha256":  "46b5ed8ed15cb95b20da5de9c30947b422035a61a39059bae3a1c2e674cc67ae"
+                  },
+                  {
+                      "path":  "mobile/lib/core/camera/camera_session.dart",
+                      "sha256":  "e110075df7cdc3bb451e8a87c4536596a61e22bfe3bc142031b1928e9febf15e"
+                  },
+                  {
+                      "path":  "mobile/lib/core/camera/camera_session_factory.dart",
+                      "sha256":  "00bce8c6c7565041ecfa9463600ff282a09d5acbd93fb5e751d6b41dd5d7df82"
+                  },
+                  {
+                      "path":  "mobile/lib/core/camera/camera_session_stub.dart",
+                      "sha256":  "691afc4c878514ab8a10cdf39a5f1ce5b13a0720995ca093d53443b25c4137aa"
+                  },
+                  {
+                      "path":  "mobile/lib/core/camera/camera_session_web.dart",
+                      "sha256":  "b324b2b8e328b34e5f9a00af83fca9cd4a621b0e7b45653319506af91a82806f"
+                  },
+                  {
+                      "path":  "mobile/lib/core/constants/api_constants.dart",
+                      "sha256":  "fb3bcd6d50192cac984d96e3ac33ab03eca17df30c032649986019b489dc8290"
+                  },
+                  {
+                      "path":  "mobile/lib/core/constants/app_colors.dart",
+                      "sha256":  "67d14a91ffb283399f87d196fed2984f3f986912c987209d40fe59de986a2523"
+                  },
+                  {
+                      "path":  "mobile/lib/core/services/api_service.dart",
+                      "sha256":  "909f60d42f8b262ec9f915d34371d101e745aecaea1b13ec1df5eefe5ab55a78"
+                  },
+                  {
+                      "path":  "mobile/lib/core/services/auth_runtime_io.dart",
+                      "sha256":  "0fc15a6716432e6052978ea0c608dea000568c60184369f49a1ec712b5ae3726"
+                  },
+                  {
+                      "path":  "mobile/lib/core/services/auth_runtime_stub.dart",
+                      "sha256":  "474feb3b13c7107b59ea53f8669213ec863d4ada0c8cecbb2e455ef941ab98f2"
+                  },
+                  {
+                      "path":  "mobile/lib/core/services/auth_storage.dart",
+                      "sha256":  "e9d3e2872b291d1d94ef866be2eb023e8a1e82321652a438fe9442da080687c4"
+                  },
+                  {
+                      "path":  "mobile/lib/core/services/event_cache_scope.dart",
+                      "sha256":  "a762f49d59bb4db8c4d5b43a1d6d42e23bb9a9c34f72091d4d5bc192f1355876"
+                  },
+                  {
+                      "path":  "mobile/lib/core/services/event_reconciler.dart",
+                      "sha256":  "88cb6d6c3c77390e7b1ef14b22e2520f9ad55e9a2cda12a0c33fe2ac458b04e3"
+                  },
+                  {
+                      "path":  "mobile/lib/core/services/event_store.dart",
+                      "sha256":  "7005f0df3bbc027686c3bc5531489aa60d073437ec8c1d5dc2115663e1458f5a"
+                  },
+                  {
+                      "path":  "mobile/lib/core/services/local_database.dart",
+                      "sha256":  "fc9ffaf06ea621939ba05cf07593e2bcd338d324335faa1f14164c907af8c33c"
+                  },
+                  {
+                      "path":  "mobile/lib/core/services/session_data.dart",
+                      "sha256":  "f02b529013d568e6e0d293be575f3d80eab5764510b173f4b474a21cbc4a77ca"
+                  },
+                  {
+                      "path":  "mobile/lib/core/utils/description_validator.dart",
+                      "sha256":  "713f0393b5a0fdbe812665b1697790c4fb8e44af9deec9e2f441e1de340e2637"
+                  },
+                  {
+                      "path":  "mobile/lib/core/utils/matching_calculator.dart",
+                      "sha256":  "ba0ad628cac30668ccfd264dda767b75cf86e82293c4decd3df8c847d2f9e334"
+                  },
+                  {
+                      "path":  "mobile/lib/core/utils/notification_identity.dart",
+                      "sha256":  "7daeefb368d6d6f9999baca9e773ae7686509a009cc5737bebfeb4385a1cc78a"
+                  },
+                  {
+                      "path":  "mobile/lib/core/utils/product_calendar.dart",
+                      "sha256":  "a8f0f3a353f83377e46a8d0a810aa87096c517da932aa65ef9a3b08278da7e3a"
+                  },
+                  {
+                      "path":  "mobile/lib/core/utils/title_validator.dart",
+                      "sha256":  "fd27fd4f2114e1027fe0837c5f08488805fcfee56e3d1be1e3915032a2ace4af"
+                  },
+                  {
+                      "path":  "mobile/lib/core/widgets/event_list_feedback.dart",
+                      "sha256":  "d0510559bd0d577bbcc9c7c223a8feaf41b1f0420490ff2a6eedb0bdd50dd6e8"
+                  },
+                  {
+                      "path":  "mobile/lib/core/widgets/event_poster.dart",
+                      "sha256":  "220531cbe2b3b0ab5cd1e5a304b270057d2af731cb9f1f0a4e4fc758c70b4b47"
+                  },
+                  {
+                      "path":  "mobile/lib/core/widgets/file_upload_widget.dart",
+                      "sha256":  "2797460408d424efc9e5e822b5b23fe4fcb936de55f310e232cd68ca1ab55dda"
+                  },
+                  {
+                      "path":  "mobile/lib/firebase_options.dart",
+                      "sha256":  "729b120c1c71d062da7904c64a34c215e0fdc488fd4401be69363dbe6598048e"
+                  },
+                  {
+                      "path":  "mobile/lib/main.dart",
+                      "sha256":  "3b9aae0fce073500fec6714a7ab5e42c109d9359b37d3c2f4da2fbba76736f62"
+                  },
+                  {
+                      "path":  "mobile/lib/main_qa_phase5.dart",
+                      "sha256":  "39251e71cde7747e2916395f78b3f0d2d4cd4abe6f9484aa2e5f7c17038fea2c"
+                  },
+                  {
+                      "path":  "mobile/lib/models/app_constants.dart",
+                      "sha256":  "9d993294aa05c65f629ee43d1b6486b1cad08784f5ff7b303972f4245dfc8b29"
+                  },
+                  {
+                      "path":  "mobile/lib/models/event_model.dart",
+                      "sha256":  "eade1995ddfb37aec3162bf2134d1da29cb949a88bff14212e00a72901d1c400"
+                  },
+                  {
+                      "path":  "mobile/lib/models/kebutuhan_model.dart",
+                      "sha256":  "aed147981f359ecd4c0740860389238b6bf5be85a46c28bf367f9824dcbe1dcd"
+                  },
+                  {
+                      "path":  "mobile/lib/models/matching_score_model.dart",
+                      "sha256":  "e02e9bfc60447d37c36680d57dd05560e8e718e8956a66f0da0439bfad3961a3"
+                  },
+                  {
+                      "path":  "mobile/lib/models/notification_payload.dart",
+                      "sha256":  "33ae418a8d298d0d2a7eeb09141943c699485c5f035e675c27cb59cf1f014205"
+                  },
+                  {
+                      "path":  "mobile/lib/models/proposal_model.dart",
+                      "sha256":  "774ee2f208babcbcfcb955d45e2190dd56a6a0623c392df448551e38674cc0ba"
+                  },
+                  {
+                      "path":  "mobile/lib/models/reference_data_model.dart",
+                      "sha256":  "59e3d49e3b795ec8dd8bb9fdf00b022467c2e275933de13cead7194bd0ab5b56"
+                  },
+                  {
+                      "path":  "mobile/lib/models/sponsor_model.dart",
+                      "sha256":  "dc75a53ba69e8bb45f1237f244d4528127057835b7ef5089c6e46b6a8b41da7f"
+                  },
+                  {
+                      "path":  "mobile/lib/models/sponsor_tersimpan_model.dart",
+                      "sha256":  "f088550d4b80638dd0c1f06c028255707da316cef23af60b60abde8900b3368b"
+                  },
+                  {
+                      "path":  "mobile/lib/models/user_model.dart",
+                      "sha256":  "710d8e7a86d58208dcdeeba193bc58aaf28fdee9ecc1aa1d91343faba511682a"
+                  },
+                  {
+                      "path":  "mobile/lib/phase4_device_probe.dart",
+                      "sha256":  "3c8bdb56afb6df421045bb3db36a42ab3f49aa456479b30cdcf32eb3b9a66c37"
+                  },
+                  {
+                      "path":  "mobile/lib/repositories/kebutuhan_repository.dart",
+                      "sha256":  "13e82d6e67f68397edf1da7758b5a5f95e2a8c6596e7ae05d5050f5bb0295007"
+                  },
+                  {
+                      "path":  "mobile/lib/repositories/notification_repository.dart",
+                      "sha256":  "29043c87fb9a62da1fb2f6dc4a53bc5166612ad8c87460ccebc218ccf9f762a1"
+                  },
+                  {
+                      "path":  "mobile/lib/repositories/proposal_repository.dart",
+                      "sha256":  "dff844f9b5f378fd6ec6635410f61b5e4329eaed6c359622a67bec4a11726f0f"
+                  },
+                  {
+                      "path":  "mobile/lib/repositories/sponsor_repository.dart",
+                      "sha256":  "27cd4e0c4270d49d3a9f5df0b62b584e2784600f7b20336798beee9cee04e9cb"
+                  },
+                  {
+                      "path":  "mobile/lib/routes/app_routes.dart",
+                      "sha256":  "d3755faa92f598b8be87b0ee3e1dddbb18f0c84ab57c84d0e247bc48a8df8402"
+                  },
+                  {
+                      "path":  "mobile/lib/routes/route_generator.dart",
+                      "sha256":  "051c9e0aacbb6305f93d721b44c8467bc94dfce575dee28adf1678089c62dd82"
+                  },
+                  {
+                      "path":  "mobile/lib/screens/create_event_screen.dart",
+                      "sha256":  "d97d86d467cb9afc8a05f3bcb47d81123a4d208f50448344e8bb274a352b259e"
+                  },
+                  {
+                      "path":  "mobile/lib/screens/daftar_kebutuhan_screen.dart",
+                      "sha256":  "19e4808e9d16c896c06409f916583d65e8c608f1bc20c4fb0288b85570cc16f5"
+                  },
+                  {
+                      "path":  "mobile/lib/screens/edit_event_screen.dart",
+                      "sha256":  "f62bea430c7051e9fe084e91d36ee91a4b5e99ae15f61a507fbe3d89cc5339e8"
+                  },
+                  {
+                      "path":  "mobile/lib/screens/edit_kebutuhan_screen.dart",
+                      "sha256":  "3eed4d658e1a6183505dd6c9cbbc01033714ea2635deeaa517f51613cecfe18a"
+                  },
+                  {
+                      "path":  "mobile/lib/screens/event_detail_screen.dart",
+                      "sha256":  "ec271610b54706f86b4dc894ba4fbcc7d25981c93e82c5f3d44753d309043f48"
+                  },
+                  {
+                      "path":  "mobile/lib/screens/event_list_screen.dart",
+                      "sha256":  "1c298e220241df7b3a611820e26bd5ea781f7e04ad6fa647e07e9e17e46dd650"
+                  },
+                  {
+                      "path":  "mobile/lib/screens/form_kebutuhan_screen.dart",
+                      "sha256":  "a7989add698e4f2045322dcbe77504765730122bd3219bfde23a4dc826041a02"
+                  },
+                  {
+                      "path":  "mobile/lib/screens/form_proposal_screen.dart",
+                      "sha256":  "07571f1f8d6bd6e1ba9926c4917167e592596c5a2e8c46f6607bc6a96852d671"
+                  },
+                  {
+                      "path":  "mobile/lib/screens/home_screen.dart",
+                      "sha256":  "eb0b629e9da0b2a663ec9f77abac938dca235aa20cf96675760f01848be5297e"
+                  },
+                  {
+                      "path":  "mobile/lib/screens/login_screen.dart",
+                      "sha256":  "003bf4a1c2cb2085e5d3950f887fc581191ffa720685adc9e661cbb5eebcf0b3"
+                  },
+                  {
+                      "path":  "mobile/lib/screens/main_navigation_screen.dart",
+                      "sha256":  "01bd7e857177141e084ab5d8326e4eb52ce80ec04862d8987737356de8d30016"
+                  },
+                  {
+                      "path":  "mobile/lib/screens/notification_screen.dart",
+                      "sha256":  "50a6c318b260a8029a6e12f56cb8967bc4096c4d9f779e32954b87d8a15cb7a7"
+                  },
+                  {
+                      "path":  "mobile/lib/screens/profile_screen.dart",
+                      "sha256":  "3611b9e391e8bf76348476faed1cb12dc0475d836685a442b30affb9e808b000"
+                  },
+                  {
+                      "path":  "mobile/lib/screens/proposal_detail_screen.dart",
+                      "sha256":  "e54700afc68816053252b9300b2997b1242172c12e5ed6667b38713d0ab876c6"
+                  },
+                  {
+                      "path":  "mobile/lib/screens/proposal_pdf_preview_screen.dart",
+                      "sha256":  "f2f91d65519f98cda32440323236e1071921f8922bfaeb2dc982b10a98853079"
+                  },
+                  {
+                      "path":  "mobile/lib/screens/proposal_screen.dart",
+                      "sha256":  "1ea086cd55be04e6e33b09f824cc2ec1564362e8457449885bcce49c182bbe4e"
+                  },
+                  {
+                      "path":  "mobile/lib/screens/register_screen.dart",
+                      "sha256":  "d07a0fc765fa2e3f40f709008deec06841fe0b4bdf5a1573373da1ff42064f48"
+                  },
+                  {
+                      "path":  "mobile/lib/screens/saved_sponsors_screen.dart",
+                      "sha256":  "652732c7eca274011b732ab3ebbf22d18de5b7f0bc7ace724c141cb908e20ef6"
+                  },
+                  {
+                      "path":  "mobile/lib/screens/session_start_screen.dart",
+                      "sha256":  "cd2d2762a385a605d26754aa26b34d576b1f10ab8d27016684217e3ba9579d12"
+                  },
+                  {
+                      "path":  "mobile/lib/screens/sponsor_detail_screen.dart",
+                      "sha256":  "7a0883885d080f5e3c0f02ba88bbdc48807996bf7dcc05f796af3f2ba7a4d19c"
+                  },
+                  {
+                      "path":  "mobile/lib/services/event_notification_coordinator.dart",
+                      "sha256":  "c9f355f162ce00956b695049fba81ae45aa53e78b0bab7a02523e34ea7e0f49a"
+                  },
+                  {
+                      "path":  "mobile/lib/services/notification_service.dart",
+                      "sha256":  "0deeb587bbf00148c18a8f68c1646580a3b1c3a4586dfba3ad63e7d3bbbb9807"
+                  },
+                  {
+                      "path":  "mobile/lib/services/proposal_document_service.dart",
+                      "sha256":  "7380f13c19ed69f34186724ae9a742345f637b4bd68d72557a835caf2f5cb280"
+                  },
+                  {
+                      "path":  "mobile/pubspec.lock",
+                      "sha256":  "fcf3d2c6151d74aa223755412039aea8dc708f5142633a76ce071540cafeadd3"
+                  },
+                  {
+                      "path":  "mobile/pubspec.yaml",
+                      "sha256":  "691655e5c77d2042bda37084de91e0bd8c45a2714754560870b31c4cc5939169"
+                  },
+                  {
+                      "path":  "mobile/test/auth_connection_error_test.dart",
+                      "sha256":  "d13b87a9b6ea0aab23f8158b23f1733f0bbfc4669234c6349b1e501fcc90e424"
+                  },
+                  {
+                      "path":  "mobile/test/camera_capture_dialog_test.dart",
+                      "sha256":  "5fbef2c9e00c9bcf719c9e0015ab7811ee420932a0b83bc902b692b538c54981"
+                  },
+                  {
+                      "path":  "mobile/test/create_event_poster_test.dart",
+                      "sha256":  "0d8e34504debe1649c58aa0103ddcfb856dda5abab19e6719e2a8ce8d1473cc9"
+                  },
+                  {
+                      "path":  "mobile/test/event_model_and_validation_test.dart",
+                      "sha256":  "1e9732e7f0cbbb9448f095e3742c71656fb80ab764f0e0c9e31269d7f724d0e5"
+                  },
+                  {
+                      "path":  "mobile/test/helpers/modul1_test_fixtures.dart",
+                      "sha256":  "5972dfbe500b3511d74804412814d7a87a46aef316e18caf71296d111491ce7d"
+                  },
+                  {
+                      "path":  "mobile/test/master_auth_security_test.dart",
+                      "sha256":  "dfe6479e4e5e169827884133fd0b9900bd4f6fdc9b56da5b847f3a8794a831ca"
+                  },
+                  {
+                      "path":  "mobile/test/modul2_api_sync_test.dart",
+                      "sha256":  "2859118331ccb492e7b4b6fe9ee6ca7fcdeccbb3f7c5d8cde78854337b4b8370"
+                  },
+                  {
+                      "path":  "mobile/test/modul2_kebutuhan_test.dart",
+                      "sha256":  "0488b21faac27a3463ed0a656d73f56c1f0f8e4ac2b5fdf006fcae0f0fc99431"
+                  },
+                  {
+                      "path":  "mobile/test/modul2_proposal_upload_test.dart",
+                      "sha256":  "9e16bb6cb56a0170b0057b31eb2e74068c72701ec298dfb98f05c369c34c4ddb"
+                  },
+                  {
+                      "path":  "mobile/test/modul3_matching_and_proposal_test.dart",
+                      "sha256":  "b335141885074602c24788c55fdf90c5ebe2c34266266b255a4b414a7b0912b0"
+                  },
+                  {
+                      "path":  "mobile/test/module1_account_event_test.dart",
+                      "sha256":  "3027683e6e98837b404d69db5d17041529e72e38fcc6997a5f46cb0ec0934bbe"
+                  },
+                  {
+                      "path":  "mobile/test/phase2_account_security_profile_test.dart",
+                      "sha256":  "961d5c99ac99cf305724a2711a6cc0b35ceb87638727f9c20b1dc9aa64567ad8"
+                  },
+                  {
+                      "path":  "mobile/test/phase3_event_contract_test.dart",
+                      "sha256":  "98177c401da807922afc95093950a3cfa783508b6d9b439ab5df03c26acaa63c"
+                  },
+                  {
+                      "path":  "mobile/test/phase4_notifications_test.dart",
+                      "sha256":  "76dc594e70a3c2dabc113b7b8cbf7503752ba1fc44734913eab4fc4cafc0fbc6"
+                  },
+                  {
+                      "path":  "mobile/test/phase5_integration_contract_test.dart",
+                      "sha256":  "f334bc91e39e671bb289e812e0a6262420a8d375352a8770f345d9b3dda05280"
+                  },
+                  {
+                      "path":  "mobile/test/web_camera_session_test.dart",
+                      "sha256":  "7ee23b14118319c43b6aca6822fb65492babf621e1361a505bb0e27adcd7e9d0"
+                  },
+                  {
+                      "path":  "mobile/test/widget_test.dart",
+                      "sha256":  "ad7c9ba85df01861262ea8e4a92fa6ce3a0226c661c3b27055d791977fea8ffb"
+                  },
+                  {
+                      "path":  "mobile/tool/phase4_device_check.ps1",
+                      "sha256":  "8d52ffbd942150197b4fce3cb62721f8933cc5144bbc87e5259de3a0995fc09f"
+                  },
+                  {
+                      "path":  "mobile/tool/phase5_android_ui.ps1",
+                      "sha256":  "68af816a029860bcc5b233969f800e89679bc2812a1c6e8aa4b4fca2e0e965bb"
+                  },
+                  {
+                      "path":  "mobile/tool/phase5_candidate.ps1",
+                      "sha256":  "af696202780ee59d5f186d7c8f5efdfdab99871c8b33c74c08a85a0e66771458"
+                  },
+                  {
+                      "path":  "mobile/tool/test_camera_web.ps1",
+                      "sha256":  "145be1b6b149fbe7fc250a409903aa9170aac4838438acbf205312a22d15a3ee"
+                  }
+              ]
+}

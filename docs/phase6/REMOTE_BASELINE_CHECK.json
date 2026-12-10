@@ -1,0 +1,10 @@
+{
+    "checked_at":  "2026-12-09T10:57:55.2300634Z",
+    "method":  "git ls-remote, read-only, no fetch/push",
+    "refs":  [
+                 "4e22637d9d4d63d15aae042a504b9292c7ff4d77\trefs/heads/main",
+                 "00ac205323ffbeb39c1256a52a2cb81c91d96429\trefs/heads/progress1-wanda"
+             ],
+    "source":  "Checked main and available Wanda branch; no backend bookmark endpoint found in matching Wanda tree",
+    "scope":  "Point-in-time metadata only; unmerged team acceptance remains open"
+}
