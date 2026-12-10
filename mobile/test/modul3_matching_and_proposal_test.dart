@@ -1,10 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:spontan/core/services/event_cache_scope.dart';
 import 'package:spontan/core/utils/matching_calculator.dart';
 import 'package:spontan/models/app_constants.dart';
 import 'package:spontan/models/event_model.dart';
 import 'package:spontan/models/kebutuhan_model.dart';
 import 'package:spontan/models/proposal_model.dart';
 import 'package:spontan/models/sponsor_model.dart';
+import 'package:spontan/models/sponsor_tersimpan_model.dart';
+import 'package:spontan/repositories/notification_repository.dart';
 import 'package:spontan/repositories/proposal_repository.dart';
 import 'package:spontan/repositories/sponsor_repository.dart';
 
@@ -233,5 +236,122 @@ void main() {
         throwsA(isA<ArgumentError>()),
       );
     });
-});
+  });
+
+  group('Modul 3: Integrasi Bookmark Remote & Isolasi Akun', () {
+    test('CRUD bookmark remote, isolasi akun, dan event tidak tersedia', () async {
+      final repo = SponsorRepository.instance;
+      repo.resetSession();
+      EventCacheScope.setVisibleEvents(const {'10'});
+
+      final remoteStore = <SponsorTersimpanModel>[];
+      repo.remoteBookmarkCreator = (eventId, sponsorId, catatan) async {
+        final item = SponsorTersimpanModel(
+          id: '42',
+          idUser: repo.activeUserId ?? '1',
+          idEvent: eventId,
+          idSponsor: sponsorId,
+          catatan: catatan,
+          createdAt: DateTime(2026, 12, 10),
+        );
+        remoteStore.add(item);
+        return item;
+      };
+      repo.remoteBookmarkNoteUpdater = (id, catatan) async {
+        final idx = remoteStore.indexWhere((b) => b.id == id);
+        final updated = remoteStore[idx].copyWith(catatan: catatan);
+        remoteStore[idx] = updated;
+        return updated;
+      };
+      repo.remoteBookmarkDeleter = (id) async {
+        remoteStore.removeWhere((b) => b.id == id);
+      };
+
+      try {
+        repo.setActiveUser('1');
+        expect(await repo.toggleSaveSponsor('10', 'SPON-001'), isTrue);
+        expect(repo.currentSavedCount, 1);
+
+        await repo.updateSponsorNote('10', 'SPON-001', 'Hubungi PIC Humas');
+        expect(await repo.getSponsorNote('10', 'SPON-001'), 'Hubungi PIC Humas');
+
+        // Pindah akun -> bookmark akun 1 tidak bocor ke akun 2
+        repo.setActiveUser('2');
+        expect(repo.currentSavedCount, 0);
+        expect(await repo.isSponsorSaved('10', 'SPON-001'), isFalse);
+
+        // Kembali ke akun 1 -> hapus bookmark memanggil remote deleter
+        repo.setActiveUser('1');
+        expect(await repo.toggleSaveSponsor('10', 'SPON-001'), isFalse);
+        expect(remoteStore, isEmpty);
+
+        // Event tidak tersedia -> tolak mutasi bookmark
+        await expectLater(
+          () => repo.toggleSaveSponsor('999', 'SPON-001'),
+          throwsA(isA<StateError>()),
+        );
+      } finally {
+        repo.remoteBookmarkCreator = null;
+        repo.remoteBookmarkNoteUpdater = null;
+        repo.remoteBookmarkDeleter = null;
+        repo.resetSession();
+        EventCacheScope.reset();
+      }
+    });
+
+    test('Notifikasi sponsor_matching dan Cancelled tercatat dengan deduplikasi', () {
+      final notifRepo = NotificationRepository.instance;
+      notifRepo.resetSession(clearStorage: false);
+      notifRepo.bindOwner('1');
+
+      notifRepo.notifySponsorMatching(
+        eventId: '10',
+        eventTitle: 'Seminar AI 2026',
+        matchCount: 3,
+        topScore: 100,
+        topSponsorName: 'PT Telkom Indonesia',
+      );
+      // Pemanggilan ulang dengan parameter sama tidak menggandakan notifikasi
+      notifRepo.notifySponsorMatching(
+        eventId: '10',
+        eventTitle: 'Seminar AI 2026',
+        matchCount: 3,
+        topScore: 100,
+        topSponsorName: 'PT Telkom Indonesia',
+      );
+
+      final matchingNotifs = notifRepo.currentItems
+          .where((n) => n['type'] == 'matching')
+          .toList();
+      expect(matchingNotifs.length, 1);
+      expect(matchingNotifs.first['title'], 'Rekomendasi Sponsor Cocok!');
+      expect(
+        matchingNotifs.first['message'].toString(),
+        contains('PT Telkom Indonesia'),
+      );
+
+      notifRepo.notifyProposalStatusChanged(
+        ProposalModel(
+          id: '99',
+          eventId: '10',
+          sponsorId: 'SPON-001',
+          sponsorName: 'PT Telkom Indonesia',
+          eventName: 'Seminar AI 2026',
+          isiProposal: 'Pengajuan sponsorship',
+          status: AppConstants.statusProposalCancelled,
+          alasanPembatalan: 'Sudah dapat sponsor lain',
+        ),
+      );
+      final cancelledNotifs = notifRepo.currentItems
+          .where((n) => n['type'] == 'cancelled')
+          .toList();
+      expect(cancelledNotifs.length, 1);
+      expect(
+        cancelledNotifs.first['message'].toString(),
+        contains('Sudah dapat sponsor lain'),
+      );
+
+      notifRepo.resetSession(clearStorage: false);
+    });
+  });
 }

@@ -136,7 +136,72 @@ async function initDatabase() {
         FOREIGN KEY (id_pengirim) REFERENCES users(id_user) ON DELETE CASCADE
       ) ENGINE=InnoDB;
     `);
+    const [proposalCols] = await connection.query(
+      `SELECT COLUMN_NAME, DATA_TYPE, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT, EXTRA
+       FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'proposals'`,
+      [dbName]
+    );
+    const existingPropCols = new Map(proposalCols.map((c) => [c.COLUMN_NAME, c.DATA_TYPE]));
+    const idPropCol = proposalCols.find((c) => c.COLUMN_NAME === 'id_proposal');
+    if (idPropCol && String(idPropCol.DATA_TYPE || '').toLowerCase() !== 'int') {
+      await connection.query("DELETE FROM proposals WHERE id_proposal NOT REGEXP '^[0-9]+$';");
+      await connection.query('ALTER TABLE proposals MODIFY COLUMN id_proposal INT AUTO_INCREMENT;');
+    } else if (
+      idPropCol &&
+      !String(idPropCol.EXTRA || '').toLowerCase().includes('auto_increment')
+    ) {
+      await connection.query('ALTER TABLE proposals MODIFY COLUMN id_proposal INT AUTO_INCREMENT;');
+    }
+    const coreProposalCols = new Set([
+      'id_proposal',
+      'id_event',
+      'id_sponsor',
+      'id_pengirim',
+      'isi_proposal',
+    ]);
+    for (const col of proposalCols) {
+      if (
+        !coreProposalCols.has(col.COLUMN_NAME) &&
+        /^[a-zA-Z0-9_]+$/.test(col.COLUMN_NAME) &&
+        col.IS_NULLABLE === 'NO' &&
+        col.COLUMN_DEFAULT === null &&
+        !String(col.EXTRA || '').toLowerCase().includes('auto_increment')
+      ) {
+        await connection.query(
+          `ALTER TABLE proposals MODIFY COLUMN \`${col.COLUMN_NAME}\` ${col.COLUMN_TYPE} NULL DEFAULT NULL;`
+        );
+      }
+    }
+    if (existingPropCols.get('id_sponsor')?.toLowerCase() === 'int') {
+      await connection.query('ALTER TABLE proposals MODIFY COLUMN id_sponsor VARCHAR(50) NOT NULL;');
+    }
+    if (!existingPropCols.has('sponsor_name')) {
+      await connection.query('ALTER TABLE proposals ADD COLUMN sponsor_name VARCHAR(150) NULL AFTER id_sponsor;');
+    }
+    if (!existingPropCols.has('event_name')) {
+      await connection.query('ALTER TABLE proposals ADD COLUMN event_name VARCHAR(150) NULL AFTER sponsor_name;');
+    }
+    if (!existingPropCols.has('jenis_kebutuhan')) {
+      await connection.query('ALTER TABLE proposals ADD COLUMN jenis_kebutuhan VARCHAR(100) NULL AFTER event_name;');
+    }
+    if (!existingPropCols.has('alasan_pembatalan')) {
+      await connection.query('ALTER TABLE proposals ADD COLUMN alasan_pembatalan TEXT NULL DEFAULT NULL AFTER status;');
+    }
+    if (!existingPropCols.has('catatan_sponsor')) {
+      await connection.query('ALTER TABLE proposals ADD COLUMN catatan_sponsor TEXT NULL DEFAULT NULL AFTER alasan_pembatalan;');
+    }
+    if (!existingPropCols.has('tanggal_kirim')) {
+      await connection.query('ALTER TABLE proposals ADD COLUMN tanggal_kirim DATETIME NULL AFTER catatan_sponsor;');
+    }
+    if (!existingPropCols.has('status_diperbarui_pada')) {
+      await connection.query('ALTER TABLE proposals ADD COLUMN status_diperbarui_pada DATETIME NULL AFTER tanggal_kirim;');
+    }
     console.log('[InitDB] Tabel `proposals` siap.');
+
+    // 7. Buat Tabel sponsor_tersimpan (Modul 3 - Bookmark & Catatan)
+    await require('./migrateSavedSponsors')(connection);
+    console.log('[InitDB] Tabel `sponsor_tersimpan` siap.');
 
     // 5. Seed Test User jika belum ada
     if (shouldSeedDemo()) {

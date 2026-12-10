@@ -423,10 +423,18 @@ class NotificationRepository {
     final sponsor = proposal.sponsorName ?? 'Sponsor mitra';
     final event = proposal.eventName ?? 'event Anda';
     final isAccepted = proposal.status == AppConstants.statusProposalAccepted;
-    final title = isAccepted ? 'Proposal Diterima!' : 'Proposal Ditolak';
-    final message = isAccepted
-        ? '$sponsor menyetujui proposal untuk event "$event".'
-        : '$sponsor belum dapat mendukung proposal untuk event "$event".';
+    final isCancelled = proposal.status == AppConstants.statusProposalCancelled;
+    final title = isCancelled
+        ? 'Proposal Dibatalkan'
+        : (isAccepted ? 'Proposal Diterima!' : 'Proposal Ditolak');
+    final alasan = proposal.alasanPembatalan?.trim();
+    final message = isCancelled
+        ? (alasan != null && alasan.isNotEmpty
+            ? 'Proposal untuk "$event" ke $sponsor dibatalkan. Alasan: $alasan'
+            : 'Proposal untuk "$event" ke $sponsor telah dibatalkan.')
+        : (isAccepted
+            ? '$sponsor menyetujui proposal untuk event "$event".'
+            : '$sponsor belum dapat mendukung proposal untuk event "$event".');
     final payload = {
       'type': 'proposal_detail',
       'proposalId': proposal.id,
@@ -436,9 +444,56 @@ class NotificationRepository {
     addNotification(
       title: title,
       message: message,
-      type: isAccepted ? 'accepted' : 'rejected',
+      type: isCancelled ? 'cancelled' : (isAccepted ? 'accepted' : 'rejected'),
       eventId: proposal.eventId,
       proposalId: proposal.id,
+      businessKey: key,
+      payload: payload,
+    );
+    unawaited(
+      _presentProposalPopupIfAllowed(
+        key: key,
+        title: title,
+        message: message,
+        data: payload,
+      ),
+    );
+  }
+
+  /// Memicu notifikasi `sponsor_matching` (PRD §1.8) saat ditemukan rekomendasi
+  /// sponsor yang cocok untuk suatu event. Deduplikasi memakai [businessKey]
+  /// berdasarkan jumlah kecocokan dan skor tertinggi agar tidak berulang.
+  void notifySponsorMatching({
+    required String eventId,
+    required String eventTitle,
+    required int matchCount,
+    required int topScore,
+    String? topSponsorName,
+  }) {
+    if (matchCount <= 0 || topScore < 40) return;
+    final key = 'matching:$_owner:$eventId:$matchCount:$topScore';
+    if (containsKey(key)) return;
+
+    final sponsorLabel = (topSponsorName != null && topSponsorName.trim().isNotEmpty)
+        ? topSponsorName.trim()
+        : 'sponsor potensial';
+    final title = topScore >= 75
+        ? 'Rekomendasi Sponsor Cocok!'
+        : 'Rekomendasi Sponsor Tersedia';
+    final message =
+        'Ditemukan $matchCount sponsor cocok untuk "$eventTitle" (tertinggi: $sponsorLabel, skor $topScore%).';
+    final payload = {
+      'type': 'sponsor_matching',
+      'eventId': eventId,
+      'ownerId': _owner,
+      'businessKey': key,
+    };
+
+    addNotification(
+      title: title,
+      message: message,
+      type: 'matching',
+      eventId: eventId,
       businessKey: key,
       payload: payload,
     );

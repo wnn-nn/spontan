@@ -15,6 +15,7 @@ import '../models/kebutuhan_model.dart';
 import '../models/proposal_model.dart';
 import '../models/sponsor_model.dart';
 import '../repositories/kebutuhan_repository.dart';
+import '../repositories/notification_repository.dart';
 import '../repositories/proposal_repository.dart';
 import '../repositories/sponsor_repository.dart';
 import 'daftar_kebutuhan_screen.dart';
@@ -180,7 +181,10 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
       final items = await KebutuhanRepository().getByEvent(
         widget.eventId.toString(),
       );
-      if (mounted) setState(() => _kebutuhanList = items);
+      if (mounted) {
+        setState(() => _kebutuhanList = items);
+        _notifySponsorMatching();
+      }
     } on ApiFailure catch (e) {
       if (mounted) setState(() => _loadError = e.toString());
     }
@@ -206,7 +210,27 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
         _savedSponsorsMap.addAll(savedMap);
         _isLoadingModul3 = false;
       });
+      _notifySponsorMatching();
     }
+  }
+
+  void _notifySponsorMatching() {
+    if (_allSponsors.isEmpty) return;
+    final recommendations = MatchingCalculator.calculateRecommendations(
+      event: _effectiveEvent,
+      allSponsors: _allSponsors,
+      kebutuhanList: _kebutuhanList,
+    );
+    if (recommendations.isEmpty) return;
+    final top = recommendations.first;
+    final topSponsor = SponsorRepository.instance.getSponsorById(top.idSponsor);
+    NotificationRepository.instance.notifySponsorMatching(
+      eventId: _effectiveEvent.idEvent.toString(),
+      eventTitle: _effectiveEvent.judul,
+      matchCount: recommendations.length,
+      topScore: top.score,
+      topSponsorName: topSponsor?.namaBrand,
+    );
   }
 
   Future<void> _navigateToAddKebutuhan() async {
@@ -947,29 +971,45 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
 
   Future<void> _handleToggleSaveSponsor(String sponsorId) async {
     final eventId = _effectiveEvent.idEvent.toString();
-    final isSaved = await SponsorRepository.instance.toggleSaveSponsor(
-      eventId,
-      sponsorId,
-    );
-    if (mounted) {
-      setState(() {
-        _savedSponsorsMap[sponsorId] = isSaved;
-      });
-      ScaffoldMessenger.of(context).hideCurrentSnackBar();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            isSaved
-                ? 'Sponsor berhasil disimpan ke daftar sasaran!'
-                : 'Sponsor dihapus dari sasaran.',
-          ),
-          duration: const Duration(seconds: 2),
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-        ),
+    try {
+      final isSaved = await SponsorRepository.instance.toggleSaveSponsor(
+        eventId,
+        sponsorId,
       );
+      if (mounted) {
+        setState(() {
+          _savedSponsorsMap[sponsorId] = isSaved;
+        });
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              isSaved
+                  ? 'Sponsor berhasil disimpan ke daftar sasaran!'
+                  : 'Sponsor dihapus dari sasaran.',
+            ),
+            duration: const Duration(seconds: 2),
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.toString().replaceFirst('Bad state: ', '')),
+            backgroundColor: AppColors.error,
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+        );
+      }
     }
   }
 

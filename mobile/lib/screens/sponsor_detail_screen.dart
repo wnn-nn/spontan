@@ -13,12 +13,14 @@ class SponsorDetailScreen extends StatefulWidget {
   final SponsorModel sponsor;
   final MatchingScoreModel? score;
   final EventModel? event;
+  final String? eventId;
 
   const SponsorDetailScreen({
     super.key,
     required this.sponsor,
     this.score,
     this.event,
+    this.eventId,
   });
 
   @override
@@ -50,8 +52,14 @@ class _SponsorDetailScreenState extends State<SponsorDetailScreen> {
     super.dispose();
   }
 
+  String get _resolvedEventId =>
+      widget.event?.idEvent.toString() ??
+      widget.score?.idEvent ??
+      widget.eventId ??
+      '0';
+
   Future<void> _loadSavedStatusAndNote() async {
-    final eventId = widget.event?.idEvent.toString() ?? widget.score?.idEvent ?? '0';
+    final eventId = _resolvedEventId;
     final saved = await _sponsorRepo.isSponsorSaved(eventId, widget.sponsor.idSponsor);
     final note = await _sponsorRepo.getSponsorNote(eventId, widget.sponsor.idSponsor);
     if (mounted) {
@@ -66,101 +74,131 @@ class _SponsorDetailScreenState extends State<SponsorDetailScreen> {
     if (_isLoadingBookmark) return;
     setState(() => _isLoadingBookmark = true);
 
-    final eventId = widget.event?.idEvent.toString() ?? widget.score?.idEvent ?? '0';
+    final eventId = _resolvedEventId;
     final currentNote = _catatanController.text.trim();
-    final isNowSaved = await _sponsorRepo.toggleSaveSponsor(
-      eventId,
-      widget.sponsor.idSponsor,
-      catatan: currentNote,
-    );
-
-    if (mounted) {
-      setState(() {
-        _isSaved = isNowSaved;
-        if (!isNowSaved) {
-          _isEditingNote = false;
-        }
-        _isLoadingBookmark = false;
-      });
-      if (!isNowSaved) {
-        _catatanFocusNode.unfocus();
-      }
-
-      ScaffoldMessenger.of(context).hideCurrentSnackBar();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Row(
-            children: [
-              Icon(
-                isNowSaved ? Icons.bookmark_added_rounded : Icons.bookmark_remove_rounded,
-                color: Colors.white,
-                size: 20,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  isNowSaved
-                      ? 'Sponsor "${widget.sponsor.namaBrand}" berhasil disimpan ke daftar sasaran!'
-                      : 'Sponsor "${widget.sponsor.namaBrand}" dihapus dari sasaran.',
-                ),
-              ),
-            ],
-          ),
-          backgroundColor: isNowSaved ? AppColors.success : AppColors.textSecondary,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          duration: const Duration(seconds: 2),
-        ),
+    try {
+      final isNowSaved = await _sponsorRepo.toggleSaveSponsor(
+        eventId,
+        widget.sponsor.idSponsor,
+        catatan: currentNote,
       );
+
+      if (mounted) {
+        setState(() {
+          _isSaved = isNowSaved;
+          if (!isNowSaved) {
+            _isEditingNote = false;
+          }
+          _isLoadingBookmark = false;
+        });
+        if (!isNowSaved) {
+          _catatanFocusNode.unfocus();
+        }
+
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Row(
+              children: [
+                Icon(
+                  isNowSaved ? Icons.bookmark_added_rounded : Icons.bookmark_remove_rounded,
+                  color: Colors.white,
+                  size: 20,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    isNowSaved
+                        ? 'Sponsor "${widget.sponsor.namaBrand}" berhasil disimpan ke daftar sasaran!'
+                        : 'Sponsor "${widget.sponsor.namaBrand}" dihapus dari sasaran.',
+                  ),
+                ),
+              ],
+            ),
+            backgroundColor: isNowSaved ? AppColors.success : AppColors.textSecondary,
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isLoadingBookmark = false);
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.toString().replaceFirst('Bad state: ', '')),
+            backgroundColor: AppColors.error,
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+        );
+      }
     }
   }
 
   Future<void> _handleSaveNote() async {
     if (_isSavingNote) return;
-    final eventId = widget.event?.idEvent.toString() ?? widget.score?.idEvent ?? '0';
+    final eventId = _resolvedEventId;
     final note = _catatanController.text.trim();
 
     setState(() => _isSavingNote = true);
-    await _sponsorRepo.updateSponsorNote(eventId, widget.sponsor.idSponsor, note);
+    try {
+      await _sponsorRepo.updateSponsorNote(eventId, widget.sponsor.idSponsor, note);
 
-    if (mounted) {
-      setState(() {
-        _isSavingNote = false;
-        _isEditingNote = false;
-        if (!_isSaved) {
-          _isSaved = true;
-        }
-      });
-      _catatanFocusNode.unfocus();
+      if (mounted) {
+        setState(() {
+          _isSavingNote = false;
+          _isEditingNote = false;
+          if (!_isSaved) {
+            _isSaved = true;
+          }
+        });
+        _catatanFocusNode.unfocus();
 
-      ScaffoldMessenger.of(context).hideCurrentSnackBar();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Row(
-            children: [
-              const Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  note.isNotEmpty
-                      ? 'Catatan sponsor sasaran berhasil disimpan!'
-                      : 'Catatan sponsor sasaran dikosongkan.',
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Row(
+              children: [
+                const Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    note.isNotEmpty
+                        ? 'Catatan sponsor sasaran berhasil disimpan!'
+                        : 'Catatan sponsor sasaran dikosongkan.',
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
+            backgroundColor: AppColors.success,
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            duration: const Duration(seconds: 2),
           ),
-          backgroundColor: AppColors.success,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          duration: const Duration(seconds: 2),
-        ),
-      );
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isSavingNote = false);
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.toString().replaceFirst('Bad state: ', '')),
+            backgroundColor: AppColors.error,
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+        );
+      }
     }
   }
 
   Future<void> _handleAjukanProposal() async {
     final existing = await ProposalRepository.instance.findActiveOrDraftForSponsor(
-      eventId: (widget.event?.idEvent ?? 1).toString(),
+      eventId: _resolvedEventId,
       sponsorId: widget.sponsor.idSponsor,
     );
     if (!mounted) return;

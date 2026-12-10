@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../models/sponsor_model.dart';
 import '../models/sponsor_tersimpan_model.dart';
+import '../core/services/api_service.dart';
+import '../core/services/auth_storage.dart';
 import '../core/services/event_cache_scope.dart';
 
 /// Repository in-memory untuk master data [SponsorModel] dan bookmark [SponsorTersimpanModel] (PRD v1.1 §1.4 & §1.7, FR-M3-01).
@@ -25,6 +27,20 @@ class SponsorRepository extends ChangeNotifier {
   /// Kontrak stub / adapter sumber bookmark eksternal untuk integrasi Modul 3 Wanda (Task P2.4 -> P5.3).
   Future<List<SponsorTersimpanModel>> Function(String userId)?
   remoteBookmarkFetcher;
+  Future<SponsorTersimpanModel> Function(
+    String eventId,
+    String sponsorId,
+    String catatan,
+  )?
+  remoteBookmarkCreator;
+  Future<SponsorTersimpanModel> Function(String bookmarkId, String catatan)?
+  remoteBookmarkNoteUpdater;
+  Future<void> Function(String bookmarkId)? remoteBookmarkDeleter;
+
+  bool get _hasAuthenticatedSession =>
+      _activeUserId != null &&
+      _activeUserId!.isNotEmpty &&
+      (AuthStorage.cachedToken?.isNotEmpty ?? false);
 
   String? get activeUserId => _activeUserId;
   bool get isSyncingBookmarks => _isSyncingBookmarks;
@@ -63,13 +79,16 @@ class SponsorRepository extends ChangeNotifier {
   Future<void> refreshSavedSponsors() async {
     final uid = _activeUserId;
     final fetcher = remoteBookmarkFetcher;
-    if (uid == null || uid.isEmpty || fetcher == null) return;
+    if (uid == null || uid.isEmpty) return;
+    if (fetcher == null && !_hasAuthenticatedSession) return;
 
     final rev = _sessionRevision;
     _isSyncingBookmarks = true;
     notifyListeners();
     try {
-      final remoteItems = await fetcher(uid);
+      final remoteItems = fetcher != null
+          ? await fetcher(uid)
+          : await ApiService.getSavedSponsors();
       if (rev != _sessionRevision || _activeUserId != uid) {
         _isSyncingBookmarks = false;
         return;
@@ -80,7 +99,7 @@ class SponsorRepository extends ChangeNotifier {
           remoteItems
               .where(
                 (item) =>
-                    item.idUser == uid &&
+                    (item.idUser.isEmpty || item.idUser == uid) &&
                     EventCacheScope.isVisible(item.idEvent),
               )
               .map(
@@ -323,24 +342,59 @@ class SponsorRepository extends ChangeNotifier {
       throw StateError('Event sudah tidak tersedia.');
     }
     final owner = _effectiveOwnerId;
+    final rev = _sessionRevision;
     final index = _savedSponsors.indexWhere(
       (b) =>
           b.idUser == owner && b.idEvent == eventId && b.idSponsor == sponsorId,
     );
 
+    final useRemoteUpdate =
+        remoteBookmarkNoteUpdater != null || _hasAuthenticatedSession;
+    final useRemoteCreate =
+        remoteBookmarkCreator != null || _hasAuthenticatedSession;
+
     if (index >= 0) {
-      _savedSponsors[index] = _savedSponsors[index].copyWith(catatan: note);
+      final existing = _savedSponsors[index];
+      if (useRemoteUpdate && !existing.id.startsWith('BM-')) {
+        final updated = remoteBookmarkNoteUpdater != null
+            ? await remoteBookmarkNoteUpdater!(existing.id, note)
+            : await ApiService.updateSavedSponsorNote(existing.id, note);
+        if (rev != _sessionRevision || _effectiveOwnerId != owner) return;
+        final freshIndex = _savedSponsors.indexWhere(
+          (b) =>
+              b.idUser == owner &&
+              b.idEvent == eventId &&
+              b.idSponsor == sponsorId,
+        );
+        if (freshIndex >= 0) {
+          _savedSponsors[freshIndex] = updated.copyWith(idUser: owner);
+        }
+      } else {
+        _savedSponsors[index] = existing.copyWith(catatan: note);
+      }
     } else {
-      _savedSponsors.add(
-        SponsorTersimpanModel(
-          id: 'BM-${DateTime.now().millisecondsSinceEpoch}',
-          idUser: owner,
-          idEvent: eventId,
-          idSponsor: sponsorId,
-          catatan: note,
-          createdAt: DateTime.now(),
-        ),
-      );
+      if (useRemoteCreate) {
+        final created = remoteBookmarkCreator != null
+            ? await remoteBookmarkCreator!(eventId, sponsorId, note)
+            : await ApiService.createSavedSponsor(
+                eventId: eventId,
+                sponsorId: sponsorId,
+                catatan: note,
+              );
+        if (rev != _sessionRevision || _effectiveOwnerId != owner) return;
+        _savedSponsors.add(created.copyWith(idUser: owner));
+      } else {
+        _savedSponsors.add(
+          SponsorTersimpanModel(
+            id: 'BM-${DateTime.now().millisecondsSinceEpoch}',
+            idUser: owner,
+            idEvent: eventId,
+            idSponsor: sponsorId,
+            catatan: note,
+            createdAt: DateTime.now(),
+          ),
+        );
+      }
     }
     notifyListeners();
   }
@@ -358,26 +412,62 @@ class SponsorRepository extends ChangeNotifier {
       throw StateError('Event sudah tidak tersedia.');
     }
     final owner = _effectiveOwnerId;
+    final rev = _sessionRevision;
     final index = _savedSponsors.indexWhere(
       (b) =>
           b.idUser == owner && b.idEvent == eventId && b.idSponsor == sponsorId,
     );
 
+    final useRemoteDelete =
+        remoteBookmarkDeleter != null || _hasAuthenticatedSession;
+    final useRemoteCreate =
+        remoteBookmarkCreator != null || _hasAuthenticatedSession;
+
     if (index >= 0) {
-      _savedSponsors.removeAt(index);
+      final existing = _savedSponsors[index];
+      if (useRemoteDelete && !existing.id.startsWith('BM-')) {
+        if (remoteBookmarkDeleter != null) {
+          await remoteBookmarkDeleter!(existing.id);
+        } else {
+          await ApiService.deleteSavedSponsor(existing.id);
+        }
+        if (rev != _sessionRevision || _effectiveOwnerId != owner) {
+          return false;
+        }
+      }
+      _savedSponsors.removeWhere(
+        (b) =>
+            b.idUser == owner &&
+            b.idEvent == eventId &&
+            b.idSponsor == sponsorId,
+      );
       notifyListeners();
       return false;
     } else {
-      _savedSponsors.add(
-        SponsorTersimpanModel(
-          id: 'BM-${DateTime.now().millisecondsSinceEpoch}',
-          idUser: owner,
-          idEvent: eventId,
-          idSponsor: sponsorId,
-          catatan: catatan,
-          createdAt: DateTime.now(),
-        ),
-      );
+      if (useRemoteCreate) {
+        final created = remoteBookmarkCreator != null
+            ? await remoteBookmarkCreator!(eventId, sponsorId, catatan)
+            : await ApiService.createSavedSponsor(
+                eventId: eventId,
+                sponsorId: sponsorId,
+                catatan: catatan,
+              );
+        if (rev != _sessionRevision || _effectiveOwnerId != owner) {
+          return true;
+        }
+        _savedSponsors.add(created.copyWith(idUser: owner));
+      } else {
+        _savedSponsors.add(
+          SponsorTersimpanModel(
+            id: 'BM-${DateTime.now().millisecondsSinceEpoch}',
+            idUser: owner,
+            idEvent: eventId,
+            idSponsor: sponsorId,
+            catatan: catatan,
+            createdAt: DateTime.now(),
+          ),
+        );
+      }
       notifyListeners();
       return true;
     }

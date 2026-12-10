@@ -25,8 +25,11 @@ class _SavedSponsorsScreenState extends State<SavedSponsorsScreen> {
     _loadSavedSponsors();
   }
 
-  Future<void> _loadSavedSponsors() async {
+  Future<void> _loadSavedSponsors({bool refreshRemote = false}) async {
     setState(() => _isLoading = true);
+    if (refreshRemote) {
+      await _sponsorRepo.refreshSavedSponsors();
+    }
     final items = await _sponsorRepo.getAllSavedSponsors();
     if (mounted) {
       setState(() {
@@ -37,18 +40,75 @@ class _SavedSponsorsScreenState extends State<SavedSponsorsScreen> {
   }
 
   Future<void> _handleRemoveBookmark(SponsorModel sponsor, String eventId) async {
-    await _sponsorRepo.toggleSaveSponsor(eventId, sponsor.idSponsor);
-    _loadSavedSponsors();
+    try {
+      await _sponsorRepo.toggleSaveSponsor(eventId, sponsor.idSponsor);
+      await _loadSavedSponsors();
 
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Sponsor "${sponsor.namaBrand}" dihapus dari sasaran.'),
-          duration: const Duration(seconds: 2),
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        ),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Sponsor "${sponsor.namaBrand}" dihapus dari sasaran.'),
+            duration: const Duration(seconds: 2),
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.toString().replaceFirst('Bad state: ', '')),
+            backgroundColor: AppColors.error,
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _showEditNoteDialog(
+    SponsorModel sponsor,
+    String eventId,
+    String currentNote,
+  ) async {
+    final result = await showDialog<String>(
+      context: context,
+      builder: (_) => _EditBookmarkNoteDialog(
+        brandName: sponsor.namaBrand,
+        initialNote: currentNote,
+      ),
+    );
+    if (result == null) return;
+    try {
+      await _sponsorRepo.updateSponsorNote(eventId, sponsor.idSponsor, result);
+      await _loadSavedSponsors();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              result.isEmpty
+                  ? 'Catatan bookmark dikosongkan.'
+                  : 'Catatan bookmark berhasil disimpan.',
+            ),
+            backgroundColor: AppColors.success,
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.toString().replaceFirst('Bad state: ', '')),
+            backgroundColor: AppColors.error,
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+        );
+      }
     }
   }
 
@@ -80,7 +140,7 @@ class _SavedSponsorsScreenState extends State<SavedSponsorsScreen> {
           : _savedList.isEmpty
               ? _buildEmptyState()
               : RefreshIndicator(
-                  onRefresh: _loadSavedSponsors,
+                  onRefresh: () => _loadSavedSponsors(refreshRemote: true),
                   color: AppColors.primary,
                   child: ListView.builder(
                     padding: const EdgeInsets.all(16),
@@ -150,6 +210,21 @@ class _SavedSponsorsScreenState extends State<SavedSponsorsScreen> {
                                         ),
                                       ),
                                     ],
+                                  ),
+                                ),
+                                IconButton(
+                                  tooltip: 'Edit catatan',
+                                  icon: const Icon(
+                                    Icons.edit_outlined,
+                                    color: AppColors.primary,
+                                    size: 20,
+                                  ),
+                                  onPressed: () => _showEditNoteDialog(
+                                    sponsor,
+                                    eventId,
+                                    bookmark is SponsorTersimpanModel
+                                        ? bookmark.catatan
+                                        : '',
                                   ),
                                 ),
                                 IconButton(
@@ -247,7 +322,10 @@ class _SavedSponsorsScreenState extends State<SavedSponsorsScreen> {
                                     await Navigator.push(
                                       context,
                                       MaterialPageRoute(
-                                        builder: (context) => SponsorDetailScreen(sponsor: sponsor),
+                                        builder: (context) => SponsorDetailScreen(
+                                          sponsor: sponsor,
+                                          eventId: eventId,
+                                        ),
                                       ),
                                     );
                                     _loadSavedSponsors();
@@ -314,6 +392,69 @@ class _SavedSponsorsScreenState extends State<SavedSponsorsScreen> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _EditBookmarkNoteDialog extends StatefulWidget {
+  final String brandName;
+  final String initialNote;
+
+  const _EditBookmarkNoteDialog({
+    required this.brandName,
+    required this.initialNote,
+  });
+
+  @override
+  State<_EditBookmarkNoteDialog> createState() => _EditBookmarkNoteDialogState();
+}
+
+class _EditBookmarkNoteDialogState extends State<_EditBookmarkNoteDialog> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initialNote,
+  );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      scrollable: true,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      title: Text(
+        'Catatan: ${widget.brandName}',
+        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+      ),
+      content: TextField(
+        controller: _controller,
+        maxLines: 4,
+        maxLength: 500,
+        decoration: InputDecoration(
+          hintText: 'Tulis strategi follow-up atau kontak PIC...',
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, ''),
+          child: const Text(
+            'Hapus Catatan',
+            style: TextStyle(color: AppColors.error),
+          ),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Batal'),
+        ),
+        ElevatedButton(
+          onPressed: () => Navigator.pop(context, _controller.text.trim()),
+          child: const Text('Simpan'),
+        ),
+      ],
     );
   }
 }

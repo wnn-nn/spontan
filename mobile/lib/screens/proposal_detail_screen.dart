@@ -63,120 +63,11 @@ class _ProposalDetailScreenState extends State<ProposalDetailScreen> {
 
   /// Menampilkan dialog form pembatalan proposal dengan inputan alasan pembatalan (FR-M3-03 & FR-M3-04).
   Future<void> _showCancelDialog() async {
-    final formKey = GlobalKey<FormState>();
-    final reasonController = TextEditingController();
-
     final result = await showDialog<String>(
       context: context,
       barrierDismissible: false,
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return AlertDialog(
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-              title: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFEE2E2),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: const Icon(Icons.cancel_rounded, color: Color(0xFFDC2626), size: 22),
-                  ),
-                  const SizedBox(width: 12),
-                  const Expanded(
-                    child: Text(
-                      'Batalkan Proposal',
-                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                ],
-              ),
-              content: Form(
-                key: formKey,
-                autovalidateMode: AutovalidateMode.onUserInteraction,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Apakah Anda yakin ingin membatalkan pengajuan proposal ini? Status akan diperbarui menjadi "Cancelled" dan tidak dapat diubah kembali.',
-                      style: TextStyle(fontSize: 13, color: AppColors.textSecondary, height: 1.4),
-                    ),
-                    const SizedBox(height: 16),
-                    const Text(
-                      'ALASAN PEMBATALAN (WAJIB)',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    TextFormField(
-                      controller: reasonController,
-                      maxLines: 3,
-                      maxLength: 500,
-                      decoration: InputDecoration(
-                        hintText: 'Tuliskan alasan pembatalan (misal: Sudah memperoleh sponsor lain)...',
-                        hintStyle: const TextStyle(fontSize: 12.5, color: AppColors.textMuted),
-                        filled: true,
-                        fillColor: AppColors.surfaceMuted,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: const BorderSide(color: AppColors.border),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: const BorderSide(color: AppColors.border),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
-                        ),
-                      ),
-                      validator: (value) {
-                        final val = value?.trim() ?? '';
-                        if (val.isEmpty) {
-                          return 'Alasan pembatalan wajib diisi.';
-                        }
-                        if (val.length < 5) {
-                          return 'Alasan pembatalan minimal 5 karakter.';
-                        }
-                        return null;
-                      },
-                    ),
-                  ],
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx, null),
-                  child: const Text('Batal', style: TextStyle(color: AppColors.textSecondary)),
-                ),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFFDC2626),
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  ),
-                  onPressed: () {
-                    if (formKey.currentState?.validate() == true) {
-                      Navigator.pop(ctx, reasonController.text.trim());
-                    }
-                  },
-                  child: const Text('Konfirmasi Pembatalan'),
-                ),
-              ],
-            );
-          },
-        );
-      },
+      builder: (_) => const _CancelProposalDialog(),
     );
-
-    reasonController.dispose();
 
     if (result != null && result.isNotEmpty && mounted) {
       setState(() => _isCancelling = true);
@@ -838,6 +729,128 @@ class _ProposalDetailScreenState extends State<ProposalDetailScreen> {
           style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
         ),
       ),
+    );
+  }
+}
+
+class _CancelProposalDialog extends StatefulWidget {
+  const _CancelProposalDialog();
+
+  @override
+  State<_CancelProposalDialog> createState() => _CancelProposalDialogState();
+}
+
+class _CancelProposalDialogState extends State<_CancelProposalDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _reasonController = TextEditingController();
+
+  @override
+  void dispose() {
+    _reasonController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      scrollable: true,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      title: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFEE2E2),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: const Icon(Icons.cancel_rounded, color: Color(0xFFDC2626), size: 22),
+          ),
+          const SizedBox(width: 12),
+          const Expanded(
+            child: Text(
+              'Batalkan Proposal',
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+            ),
+          ),
+        ],
+      ),
+      content: Form(
+        key: _formKey,
+        autovalidateMode: AutovalidateMode.onUserInteraction,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Apakah Anda yakin ingin membatalkan pengajuan proposal ini? Status akan diperbarui menjadi "Cancelled" dan tidak dapat diubah kembali.',
+              style: TextStyle(fontSize: 13, color: AppColors.textSecondary, height: 1.4),
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'ALASAN PEMBATALAN (WAJIB)',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimary,
+                letterSpacing: 0.5,
+              ),
+            ),
+            const SizedBox(height: 6),
+            TextFormField(
+              controller: _reasonController,
+              maxLines: 3,
+              maxLength: 500,
+              decoration: InputDecoration(
+                hintText: 'Tuliskan alasan pembatalan (misal: Sudah memperoleh sponsor lain)...',
+                hintStyle: const TextStyle(fontSize: 12.5, color: AppColors.textMuted),
+                filled: true,
+                fillColor: AppColors.surfaceMuted,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(color: AppColors.border),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(color: AppColors.border),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
+                ),
+              ),
+              validator: (value) {
+                final val = value?.trim() ?? '';
+                if (val.isEmpty) {
+                  return 'Alasan pembatalan wajib diisi.';
+                }
+                if (val.length < 5) {
+                  return 'Alasan pembatalan minimal 5 karakter.';
+                }
+                return null;
+              },
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, null),
+          child: const Text('Batal', style: TextStyle(color: AppColors.textSecondary)),
+        ),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: const Color(0xFFDC2626),
+            foregroundColor: Colors.white,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          ),
+          onPressed: () {
+            if (_formKey.currentState?.validate() == true) {
+              Navigator.pop(context, _reasonController.text.trim());
+            }
+          },
+          child: const Text('Konfirmasi Pembatalan'),
+        ),
+      ],
     );
   }
 }

@@ -9,6 +9,7 @@ import '../constants/api_constants.dart';
 import '../../models/event_model.dart';
 import '../../models/kebutuhan_model.dart';
 import '../../models/proposal_model.dart';
+import '../../models/sponsor_tersimpan_model.dart';
 import '../../models/reference_data_model.dart';
 import '../../models/user_model.dart';
 import 'auth_storage.dart';
@@ -784,6 +785,81 @@ class ApiService {
     await _sendModul2Request(
       method: 'DELETE',
       urlString: '${ApiConstants.proposals}/$id',
+      client: client,
+    );
+  }
+
+  // 16b. Modul 3 - Saved Sponsors (Bookmark): GET /api/saved-sponsors
+  static Future<List<SponsorTersimpanModel>> getSavedSponsors({
+    String? eventId,
+    http.Client? client,
+  }) async {
+    final trimmedEventId = eventId?.trim();
+    final url = (trimmedEventId != null && trimmedEventId.isNotEmpty)
+        ? '${ApiConstants.savedSponsors}?id_event=${Uri.encodeQueryComponent(trimmedEventId)}'
+        : ApiConstants.savedSponsors;
+    final data = await _sendModul2Request(
+      method: 'GET',
+      urlString: url,
+      client: client,
+    );
+    final list = (data as List<dynamic>? ?? const []);
+    return list
+        .map((item) => SponsorTersimpanModel.fromJson(item as Map<String, dynamic>))
+        .toList();
+  }
+
+  // 16c. Modul 3 - Saved Sponsors (Bookmark): POST /api/saved-sponsors
+  static Future<SponsorTersimpanModel> createSavedSponsor({
+    required String eventId,
+    required String sponsorId,
+    String? catatan,
+    http.Client? client,
+  }) async {
+    final trimmedNote = catatan?.trim();
+    final data = await _sendModul2Request(
+      method: 'POST',
+      urlString: ApiConstants.savedSponsors,
+      body: {
+        'id_event': eventId,
+        'id_sponsor': sponsorId,
+        'catatan': (trimmedNote == null || trimmedNote.isEmpty)
+            ? null
+            : trimmedNote,
+      },
+      client: client,
+    );
+    return SponsorTersimpanModel.fromJson(data as Map<String, dynamic>);
+  }
+
+  // 16d. Modul 3 - Saved Sponsors (Bookmark): PATCH /api/saved-sponsors/:id/note
+  static Future<SponsorTersimpanModel> updateSavedSponsorNote(
+    String id,
+    String? catatan, {
+    http.Client? client,
+  }) async {
+    final trimmedNote = catatan?.trim();
+    final data = await _sendModul2Request(
+      method: 'PATCH',
+      urlString: '${ApiConstants.savedSponsors}/$id/note',
+      body: {
+        'catatan': (trimmedNote == null || trimmedNote.isEmpty)
+            ? null
+            : trimmedNote,
+      },
+      client: client,
+    );
+    return SponsorTersimpanModel.fromJson(data as Map<String, dynamic>);
+  }
+
+  // 16e. Modul 3 - Saved Sponsors (Bookmark): DELETE /api/saved-sponsors/:id
+  static Future<void> deleteSavedSponsor(
+    String id, {
+    http.Client? client,
+  }) async {
+    await _sendModul2Request(
+      method: 'DELETE',
+      urlString: '${ApiConstants.savedSponsors}/$id',
       client: client,
     );
   }

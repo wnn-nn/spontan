@@ -18,6 +18,7 @@
     "cleanup:posters": "node src/scripts/cleanupEventPosters.js",
     "migrate:phase4": "node src/scripts/migratePhase4.js",
     "migrate:notifications-fcm": "node src/scripts/migrateNotificationsFcm.js",
+    "migrate:saved-sponsors": "node src/scripts/migrateSavedSponsors.js",
     "test:phase4": "node src/scripts/testPhase4EventVersions.js",
     "test:phase5": "node src/scripts/testPhase5Integration.js",
     "test:readiness": "node --test test/master_checklist_security.test.js"

@@ -498,6 +498,7 @@ class ProposalRepository extends ChangeNotifier {
     _hasPersistedAccountData = true;
     await _persistToLocal();
     notifyListeners();
+    NotificationRepository.instance.notifyProposalStatusChanged(updated);
     return updated;
   }
 

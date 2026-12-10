@@ -661,6 +661,7 @@ class NotificationService implements EventNotificationDevice {
         } else if ([
           'accepted',
           'rejected',
+          'cancelled',
         ].contains(proposal.status.toLowerCase())) {
           NotificationRepository.instance.notifyProposalStatusChanged(proposal);
         }
@@ -678,6 +679,9 @@ class NotificationService implements EventNotificationDevice {
       case 'rejected':
       case 'ditolak':
         return 'rejected';
+      case 'cancelled':
+      case 'dibatalkan':
+        return 'cancelled';
       case 'submitted':
       case 'pending':
       case 'terkirim':
@@ -699,6 +703,9 @@ class NotificationService implements EventNotificationDevice {
     }
     if (lowerTitle.contains('ditolak')) {
       return 'rejected';
+    }
+    if (lowerTitle.contains('dibatalkan')) {
+      return 'cancelled';
     }
     if (lowerTitle.contains('terkirim')) {
       return 'submitted';
