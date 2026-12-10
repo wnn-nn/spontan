@@ -38,7 +38,9 @@ class _DaftarKebutuhanScreenState extends State<DaftarKebutuhanScreen> {
   Future<void> _loadKebutuhan() async {
     setState(() => _isLoading = true);
     try {
-      final list = await _repository.getByEvent(widget.event.idEvent.toString());
+      final list = await _repository.getByEvent(
+        widget.event.idEvent.toString(),
+      );
       if (!mounted) return;
       setState(() {
         _kebutuhanList = list;
@@ -75,10 +77,8 @@ class _DaftarKebutuhanScreenState extends State<DaftarKebutuhanScreen> {
     final result = await Navigator.push<KebutuhanModel>(
       context,
       MaterialPageRoute(
-        builder: (context) => EditKebutuhanScreen(
-          event: widget.event,
-          kebutuhan: item,
-        ),
+        builder: (context) =>
+            EditKebutuhanScreen(event: widget.event, kebutuhan: item),
       ),
     );
 
@@ -132,7 +132,12 @@ class _DaftarKebutuhanScreenState extends State<DaftarKebutuhanScreen> {
 
     if (confirmed != true) return;
 
-    await _repository.delete(item.id);
+    try {
+      await _repository.delete(item.id);
+    } catch (error) {
+      if (mounted) _showFeedbackSnackBar(error.toString(), AppColors.error);
+      return;
+    }
     if (!mounted) return;
     setState(() {
       _kebutuhanList.removeWhere((k) => k.id == item.id);
@@ -148,7 +153,11 @@ class _DaftarKebutuhanScreenState extends State<DaftarKebutuhanScreen> {
       SnackBar(
         content: Row(
           children: [
-            const Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
+            const Icon(
+              Icons.check_circle_rounded,
+              color: Colors.white,
+              size: 20,
+            ),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
@@ -404,7 +413,10 @@ class _DaftarKebutuhanScreenState extends State<DaftarKebutuhanScreen> {
                     const SizedBox(width: 8),
                     // Badge status
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
                       decoration: BoxDecoration(
                         color: isTerpenuhi
                             ? AppColors.successLight
@@ -416,7 +428,9 @@ class _DaftarKebutuhanScreenState extends State<DaftarKebutuhanScreen> {
                         style: TextStyle(
                           fontSize: 10.5,
                           fontWeight: FontWeight.bold,
-                          color: isTerpenuhi ? AppColors.success : AppColors.primary,
+                          color: isTerpenuhi
+                              ? AppColors.success
+                              : AppColors.primary,
                         ),
                       ),
                     ),
@@ -425,7 +439,10 @@ class _DaftarKebutuhanScreenState extends State<DaftarKebutuhanScreen> {
                 const SizedBox(height: 6),
                 // Badge jenis
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 2,
+                  ),
                   decoration: BoxDecoration(
                     color: jenisBgColor,
                     borderRadius: BorderRadius.circular(6),
@@ -464,7 +481,10 @@ class _DaftarKebutuhanScreenState extends State<DaftarKebutuhanScreen> {
                       tooltip: 'Edit kebutuhan',
                       visualDensity: VisualDensity.compact,
                       padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                      constraints: const BoxConstraints(
+                        minWidth: 32,
+                        minHeight: 32,
+                      ),
                       icon: const Icon(
                         Icons.edit_outlined,
                         size: 18,
@@ -477,7 +497,10 @@ class _DaftarKebutuhanScreenState extends State<DaftarKebutuhanScreen> {
                       tooltip: 'Hapus kebutuhan',
                       visualDensity: VisualDensity.compact,
                       padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                      constraints: const BoxConstraints(
+                        minWidth: 32,
+                        minHeight: 32,
+                      ),
                       icon: const Icon(
                         Icons.delete_outline_rounded,
                         size: 18,

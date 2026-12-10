@@ -1,0 +1,11 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application
+        android:label="SPONTAN Uji Phase 4"
+        android:usesCleartextTraffic="true"
+        tools:replace="android:label,android:usesCleartextTraffic">
+        <!-- No Firebase project is initialized by this isolated device fixture. -->
+        <provider android:name="com.google.firebase.provider.FirebaseInitProvider"
+            tools:node="remove" />
+    </application>
+</manifest>

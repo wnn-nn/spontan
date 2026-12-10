@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/services/api_service.dart';
 import '../core/services/auth_storage.dart';
 import '../core/services/local_database.dart';
+import '../core/services/event_cache_scope.dart';
 import '../models/app_constants.dart';
 import '../models/proposal_model.dart';
 import 'notification_repository.dart';
@@ -15,7 +17,7 @@ import 'notification_repository.dart';
 /// Seluruh data disimpan sementara menggunakan [List] di memori.
 /// Mendukung pelacakan status, pembatalan proposal (FR-M3-03 & FR-M3-04),
 /// dan query proposal aktif.
-class ProposalRepository {
+class ProposalRepository extends ChangeNotifier {
   /// Singleton instance agar satu List digunakan di seluruh aplikasi.
   static final ProposalRepository _instance = ProposalRepository._internal();
   static ProposalRepository get instance => _instance;
@@ -27,6 +29,14 @@ class ProposalRepository {
   }
 
   static const String _storageKey = 'spontan_local_proposals_v1';
+  static const Set<String> _demoSeedIds = {
+    'PROP-001',
+    'PROP-002',
+    'PROP-003',
+    'PROP-004',
+    'PROP-005',
+    'PROP-006',
+  };
 
   /// Penyimpanan in-memory seluruh proposal.
   final List<ProposalModel> _items = [];
@@ -37,16 +47,51 @@ class ProposalRepository {
   /// Menandakan apakah sinkronisasi terakhir menggunakan fallback offline karena API gagal dijangkau.
   bool lastSyncUsedFallback = false;
 
+  bool _hasPersistedAccountData = false;
+  bool _isSyncing = false;
+  bool get isSyncing => _isSyncing;
+
+  /// Snapshot sinkron baca-saja untuk ringkasan reaktif Beranda & Profil (Task P2.4).
+  List<ProposalModel> get currentItems => List.unmodifiable(_items);
+
   int _sessionRevision = 0;
+  Future<void> removeDeletedEvent(String eventId) async {
+    _sessionRevision++;
+    _items.removeWhere((p) => p.eventId == eventId);
+    lastStatusChanges.removeWhere((p) => p.eventId == eventId);
+    await _persistToLocal();
+    notifyListeners();
+  }
+
+  /// Saat event diarsipkan (`disposition: 'archived'`), pertahankan histori
+  /// proposal `Rejected` dan `Cancelled` beserta alasan pembatalan & catatan.
+  Future<void> retainHistoricalOnEventArchive(String eventId) async {
+    _sessionRevision++;
+    bool isRetained(ProposalModel p) {
+      final status = p.status.toLowerCase();
+      return status == AppConstants.statusProposalRejected.toLowerCase() ||
+          status == AppConstants.statusProposalCancelled.toLowerCase();
+    }
+
+    _items.removeWhere((p) => p.eventId == eventId && !isRetained(p));
+    lastStatusChanges.removeWhere(
+      (p) => p.eventId == eventId && !isRetained(p),
+    );
+    await _persistToLocal();
+    notifyListeners();
+  }
+
   SharedPreferences? _prefs;
   bool get hasLocalStorage => LocalDatabase.instance.isReady || _prefs != null;
 
   /// Memuat data proposal yang tersimpan secara lokal di SQLite (atau SharedPreferences fallback).
   Future<void> initLocalStorage({SharedPreferences? prefs}) async {
     try {
-      _prefs = prefs ??
-          await SharedPreferences.getInstance()
-              .timeout(const Duration(milliseconds: 400));
+      _prefs =
+          prefs ??
+          await SharedPreferences.getInstance().timeout(
+            const Duration(milliseconds: 400),
+          );
     } catch (_) {
       // Abaikan jika SharedPreferences belum tersedia di lingkungan test
     }
@@ -60,17 +105,24 @@ class ProposalRepository {
           _items
             ..clear()
             ..addAll(sqliteItems);
+          _hasPersistedAccountData = true;
+          notifyListeners();
           return;
         }
         // Migrasi satu kali dari SharedPreferences lama ke SQLite
         final migrated = _loadFromPrefs();
         if (migrated) {
+          _hasPersistedAccountData = true;
           await LocalDatabase.instance.replaceProposals(_items);
+          notifyListeners();
         }
         return;
       }
 
-      _loadFromPrefs();
+      if (_loadFromPrefs()) {
+        _hasPersistedAccountData = true;
+        notifyListeners();
+      }
     } catch (_) {}
   }
 
@@ -106,14 +158,27 @@ class ProposalRepository {
     } catch (_) {}
   }
 
+  /// Menghapus proposal seed demo bawaan saat sesi pengguna terautentikasi baru dimulai
+  /// dan belum memiliki data akun tersimpan, sehingga angka dummy tidak tampil di Beranda/Profil.
+  void clearUnownedDemoProposals() {
+    if (_hasPersistedAccountData) return;
+    if (_items.isNotEmpty && _items.every((p) => _demoSeedIds.contains(p.id))) {
+      _items.clear();
+      notifyListeners();
+    }
+  }
+
   void resetSession({bool clearStorage = true}) {
     _sessionRevision++;
     _items.clear();
     lastStatusChanges.clear();
     lastSyncUsedFallback = false;
+    _hasPersistedAccountData = false;
+    _isSyncing = false;
     if (clearStorage) {
       unawaited(clearLocalStorage());
     }
+    notifyListeners();
   }
 
   Future<void> clearLocalStorage() async {
@@ -146,11 +211,11 @@ class ProposalRepository {
         sponsorName: 'PT Telkom Indonesia',
         eventName: 'Seminar Teknologi Kampus',
         jenisKebutuhan: 'Dana & Media Partner',
-        isiProposal:
-            'Kami dari panitia Seminar Teknologi Kampus Universitas Andalas bermaksud mengajukan kerja sama sponsorship dalam bentuk dana operasional dan publikasi digital.',
+        isiProposal: 'Kami dari panitia Seminar Teknologi Kampus Universitas Andalas bermaksud mengajukan kerja sama sponsorship dalam bentuk dana operasional dan publikasi digital.',
         status: AppConstants.statusProposalAccepted,
         tanggalKirim: DateTime(2026, 10, 14, 10, 30),
-        catatanSponsor: 'Disetujui. Dana sponsorship sebesar Rp 5.000.000 akan ditransfer.',
+        catatanSponsor:
+            'Disetujui. Dana sponsorship sebesar Rp 5.000.000 akan ditransfer.',
         statusDiperbaruiPada: DateTime(2026, 10, 16, 14, 00),
       ),
       ProposalModel(
@@ -160,8 +225,7 @@ class ProposalRepository {
         sponsorName: 'Bank Nagari',
         eventName: 'Seminar Teknologi Kampus',
         jenisKebutuhan: 'Dana',
-        isiProposal:
-            'Pengajuan sponsorship paket Silver untuk mendukung kelancaran kegiatan seminar nasional kewirausahaan dan teknologi mahasiswa.',
+        isiProposal: 'Pengajuan sponsorship paket Silver untuk mendukung kelancaran kegiatan seminar nasional kewirausahaan dan teknologi mahasiswa.',
         status: AppConstants.statusProposalAccepted,
         tanggalKirim: DateTime(2026, 10, 12, 9, 15),
         catatanSponsor: 'Disetujui paket Silver Sponsorship Rp 3.000.000.',
@@ -174,8 +238,7 @@ class ProposalRepository {
         sponsorName: 'Indofood Sukses Makmur',
         eventName: 'Festival Budaya Nusantara',
         jenisKebutuhan: 'Barang (Konsumsi 300 paket)',
-        isiProposal:
-            'Permohonan bantuan konsumsi snack box dan produk minuman kemasan untuk 300 peserta Festival Budaya Nusantara.',
+        isiProposal: 'Permohonan bantuan konsumsi snack box dan produk minuman kemasan untuk 300 peserta Festival Budaya Nusantara.',
         status: AppConstants.statusProposalPending,
         tanggalKirim: DateTime(2026, 10, 15, 14, 00),
         catatanSponsor: 'Sedang direview oleh divisi CSR & Humas PT Indofood.',
@@ -188,8 +251,7 @@ class ProposalRepository {
         sponsorName: 'Shopee Indonesia',
         eventName: 'Festival Budaya Nusantara',
         jenisKebutuhan: 'Media Partner',
-        isiProposal:
-            'Draft permohonan publikasi event pada kanal media sosial dan voucher diskon belanja bagi pemenang lomba.',
+        isiProposal: 'Draft permohonan publikasi event pada kanal media sosial dan voucher diskon belanja bagi pemenang lomba.',
         status: AppConstants.statusProposalDraft,
         tanggalKirim: null,
         catatanSponsor: null,
@@ -201,8 +263,7 @@ class ProposalRepository {
         sponsorName: 'Gojek Padang',
         eventName: 'Lomba Mobile Apps Unand',
         jenisKebutuhan: 'Dana',
-        isiProposal:
-            'Pengajuan dana hadiah utama dan sertifikat kompetisi aplikasi mobile se-Sumatera Barat.',
+        isiProposal: 'Pengajuan dana hadiah utama dan sertifikat kompetisi aplikasi mobile se-Sumatera Barat.',
         status: AppConstants.statusProposalRejected,
         tanggalKirim: DateTime(2026, 10, 10, 8, 30),
         catatanSponsor: 'Slot sponsorship kuartal IV sudah terpenuhi.',
@@ -215,8 +276,7 @@ class ProposalRepository {
         sponsorName: 'Paragon Technology & Innovation',
         eventName: 'Seminar Teknologi Kampus',
         jenisKebutuhan: 'Barang & Goodie Bag',
-        isiProposal:
-            'Pengajuan permohonan 100 paket seminar kit / produk perawatan untuk pemateri dan peserta.',
+        isiProposal: 'Pengajuan permohonan 100 paket seminar kit / produk perawatan untuk pemateri dan peserta.',
         status: AppConstants.statusProposalCancelled,
         tanggalKirim: DateTime(2026, 10, 11, 13, 00),
         alasanPembatalan: 'Telah mendapatkan sponsor barang alternatif dengan kuota lebih besar.',
@@ -249,13 +309,16 @@ class ProposalRepository {
   /// Mengambil proposal yang disaring berdasarkan [status] (atau semua jika 'Semua').
   Future<List<ProposalModel>> getByStatus(String status) async {
     if (status == 'Semua') return List.unmodifiable(_items);
-    return _items.where((p) => p.status.toLowerCase() == status.toLowerCase()).toList();
+    return _items
+        .where((p) => p.status.toLowerCase() == status.toLowerCase())
+        .toList();
   }
 
   // ── Create ─────────────────────────────────────────────────────────────────
 
   /// Menambahkan [proposal] baru ke repository dan menyinkronkannya ke API bila login.
-  Future<void> add(ProposalModel proposal) async {
+  Future<ProposalModel> add(ProposalModel proposal) async {
+    final revision = _sessionRevision;
     final duplicate = await findActiveOrDraftForSponsor(
       eventId: proposal.eventId,
       sponsorId: proposal.sponsorId,
@@ -269,58 +332,76 @@ class ProposalRepository {
 
     ProposalModel toStore = proposal;
     if (_hasAuthToken && _isServerId(proposal.eventId)) {
-      try {
-        toStore = await ApiService.createProposal(proposal);
-      } catch (_) {
-        // Fallback aman ke memori lokal bila backend offline
-      }
+      toStore = await ApiService.createProposal(proposal);
+    }
+    if (revision != _sessionRevision) {
+      throw const ApiFailure(
+        'Data telah berubah. Muat ulang sebelum mencoba lagi.',
+        isStaleSession: true,
+      );
     }
     _items.add(toStore);
+    _hasPersistedAccountData = true;
     await _persistToLocal();
+    notifyListeners();
     if (toStore.status == AppConstants.statusProposalPending) {
       NotificationRepository.instance.notifyProposalSubmitted(toStore);
     }
+    return toStore;
   }
 
   // ── Update ─────────────────────────────────────────────────────────────────
 
   /// Memperbarui proposal yang sudah ada berdasarkan [proposal.id].
   Future<void> update(ProposalModel proposal) async {
+    final revision = _sessionRevision;
     final index = _items.indexWhere((p) => p.id == proposal.id);
     if (index == -1) {
-      throw ArgumentError('Proposal dengan id "${proposal.id}" tidak ditemukan.');
+      throw ArgumentError(
+        'Proposal dengan id "${proposal.id}" tidak ditemukan.',
+      );
     }
     ProposalModel updated = proposal;
     if (_hasAuthToken && _isServerId(proposal.id)) {
-      try {
-        updated = await ApiService.updateProposal(proposal);
-      } catch (_) {
-        // Fallback aman bila backend offline
-      }
+      updated = await ApiService.updateProposal(proposal);
+    }
+    if (revision != _sessionRevision) {
+      throw const ApiFailure(
+        'Data telah berubah. Muat ulang sebelum mencoba lagi.',
+        isStaleSession: true,
+      );
     }
     _items[index] = updated;
+    _hasPersistedAccountData = true;
     await _persistToLocal();
+    notifyListeners();
   }
 
   // ── Delete ─────────────────────────────────────────────────────────────────
 
   /// Menghapus proposal berdasarkan [id] (khusus draft, FR-M2-04).
   Future<void> delete(String id) async {
+    final revision = _sessionRevision;
     if (_hasAuthToken && _isServerId(id)) {
-      try {
-        await ApiService.deleteProposal(id);
-      } catch (_) {
-        // Tetap hapus lokal bila backend offline
-      }
+      await ApiService.deleteProposal(id);
+    }
+    if (revision != _sessionRevision) {
+      throw const ApiFailure(
+        'Data telah berubah. Muat ulang sebelum mencoba lagi.',
+        isStaleSession: true,
+      );
     }
     _items.removeWhere((p) => p.id == id);
+    _hasPersistedAccountData = true;
     await _persistToLocal();
+    notifyListeners();
   }
 
   // ── Submit ─────────────────────────────────────────────────────────────────
 
   /// Mengirimkan proposal dengan [id]: mengubah status dari Draft ke Pending.
   Future<void> submit(String id) async {
+    final revision = _sessionRevision;
     final index = _items.indexWhere((p) => p.id == id);
     if (index == -1) {
       throw ArgumentError('Proposal dengan id "$id" tidak ditemukan.');
@@ -353,15 +434,19 @@ class ProposalRepository {
     );
 
     if (_hasAuthToken && _isServerId(id)) {
-      try {
-        submitted = await ApiService.submitProposal(id);
-      } catch (_) {
-        // Fallback aman bila backend offline
-      }
+      submitted = await ApiService.submitProposal(id);
     }
 
+    if (revision != _sessionRevision) {
+      throw const ApiFailure(
+        'Data telah berubah. Muat ulang sebelum mencoba lagi.',
+        isStaleSession: true,
+      );
+    }
     _items[index] = submitted;
+    _hasPersistedAccountData = true;
     await _persistToLocal();
+    notifyListeners();
     NotificationRepository.instance.notifyProposalSubmitted(submitted);
   }
 
@@ -370,7 +455,11 @@ class ProposalRepository {
   /// Membatalkan proposal yang masih berstatus [AppConstants.statusProposalPending]
   /// dan memperbarui statusnya menjadi [AppConstants.statusProposalCancelled] dengan
   /// menyertakan [alasanPembatalan] oleh mahasiswa (PRD v1.1 §3.2 Aturan 5).
-  Future<ProposalModel> cancelProposal(String id, String alasanPembatalan) async {
+  Future<ProposalModel> cancelProposal(
+    String id,
+    String alasanPembatalan,
+  ) async {
+    final revision = _sessionRevision;
     final trimmedAlasan = alasanPembatalan.trim();
     if (trimmedAlasan.length < 5) {
       throw ArgumentError('Alasan pembatalan minimal 5 karakter.');
@@ -396,15 +485,19 @@ class ProposalRepository {
     );
 
     if (_hasAuthToken && _isServerId(id)) {
-      try {
-        updated = await ApiService.cancelProposal(id, trimmedAlasan);
-      } catch (_) {
-        // Fallback aman bila backend offline
-      }
+      updated = await ApiService.cancelProposal(id, trimmedAlasan);
     }
 
+    if (revision != _sessionRevision) {
+      throw const ApiFailure(
+        'Data telah berubah. Muat ulang sebelum mencoba lagi.',
+        isStaleSession: true,
+      );
+    }
     _items[index] = updated;
+    _hasPersistedAccountData = true;
     await _persistToLocal();
+    notifyListeners();
     return updated;
   }
 
@@ -432,7 +525,8 @@ class ProposalRepository {
     for (final p in _items) {
       if (excludeProposalId != null && p.id == excludeProposalId) continue;
       if (p.eventId != eventId || p.sponsorId != sponsorId) continue;
-      final isBlocking = p.status == AppConstants.statusProposalPending ||
+      final isBlocking =
+          p.status == AppConstants.statusProposalPending ||
           p.status == AppConstants.statusProposalAccepted ||
           (!activeOnly && p.status == AppConstants.statusProposalDraft);
       if (isBlocking) return p;
@@ -463,19 +557,26 @@ class ProposalRepository {
       return List.unmodifiable(_items);
     }
 
+    _isSyncing = true;
+    notifyListeners();
+
     try {
-      final remoteList =
-          await (apiFetcher != null ? apiFetcher() : ApiService.getProposals());
-      if (revision != _sessionRevision) return [];
+      final remoteList = await (apiFetcher != null
+          ? apiFetcher()
+          : ApiService.getProposals());
+      if (revision != _sessionRevision) {
+        _isSyncing = false;
+        return [];
+      }
       final previousById = {for (final item in _items) item.id: item};
 
       for (final remote in remoteList) {
         final prev = previousById[remote.id];
-        final wasPending = prev != null &&
-            prev.status == AppConstants.statusProposalPending;
+        final wasPending =
+            prev != null && prev.status == AppConstants.statusProposalPending;
         final isFinalResponse =
             remote.status == AppConstants.statusProposalAccepted ||
-                remote.status == AppConstants.statusProposalRejected;
+            remote.status == AppConstants.statusProposalRejected;
 
         if (wasPending && isFinalResponse) {
           lastStatusChanges.add(remote);
@@ -486,13 +587,28 @@ class ProposalRepository {
 
       _items
         ..clear()
-        ..addAll(remoteList);
+        ..addAll(
+          remoteList.where((p) => !EventCacheScope.isDeleted(p.eventId)),
+        );
+      _hasPersistedAccountData = true;
       lastSyncUsedFallback = false;
+      _isSyncing = false;
       await _persistToLocal();
+      notifyListeners();
+    } on ApiFailure catch (e) {
+      _isSyncing = false;
+      if (e.isStaleSession || revision != _sessionRevision) {
+        return [];
+      }
+      if (e.statusCode == 401) rethrow;
+      lastSyncUsedFallback = true;
+      notifyListeners();
     } catch (_) {
+      _isSyncing = false;
       if (revision != _sessionRevision) return [];
       // NFR-06: API offline -> pertahankan data lokal terakhir tanpa crash
       lastSyncUsedFallback = true;
+      notifyListeners();
     }
 
     return List.unmodifiable(_items);
@@ -501,7 +617,16 @@ class ProposalRepository {
   // ── Internal Testing Only ──────────────────────────────────────────────────
 
   /// Mensimulasikan respons sponsor (Accepted / Rejected) untuk keperluan pengujian.
-  Future<void> simulateStatus(String id, String newStatus, {String? catatan}) async {
+  Future<void> simulateStatus(
+    String id,
+    String newStatus, {
+    String? catatan,
+  }) async {
+    if (AuthStorage.cachedToken != null) {
+      throw StateError(
+        'Simulasi lokal hanya tersedia untuk data demo tanpa sesi akun.',
+      );
+    }
     final index = _items.indexWhere((p) => p.id == id);
     if (index == -1) {
       throw ArgumentError('Proposal dengan id "$id" tidak ditemukan.');
@@ -513,5 +638,6 @@ class ProposalRepository {
       catatanSponsor: catatan ?? proposal.catatanSponsor,
       statusDiperbaruiPada: DateTime.now(),
     );
+    notifyListeners();
   }
 }

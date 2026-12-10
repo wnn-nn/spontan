@@ -2,12 +2,12 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:printing/printing.dart';
 
 import '../core/constants/api_constants.dart';
 import '../core/constants/app_colors.dart';
+import '../services/proposal_document_service.dart';
 
 /// Layar pratinjau dokumen PDF proposal (dari server `/api/proposal-documents/...`
 /// maupun file lokal perangkat).
@@ -31,7 +31,10 @@ class ProposalPdfPreviewScreen extends StatefulWidget {
       return Uri.tryParse('${ApiConstants.baseUrl}/$reference');
     }
     if (reference.startsWith('/api/proposal-documents/')) {
-      final serverRoot = ApiConstants.baseUrl.replaceFirst(RegExp(r'/api$'), '');
+      final serverRoot = ApiConstants.baseUrl.replaceFirst(
+        RegExp(r'/api$'),
+        '',
+      );
       return Uri.tryParse('$serverRoot$reference');
     }
 
@@ -95,15 +98,7 @@ class _ProposalPdfPreviewScreenState extends State<ProposalPdfPreviewScreen> {
   Future<Uint8List> _fetchOrReadBytes(String reference) async {
     final uri = ProposalPdfPreviewScreen.resolveDocumentUrl(reference);
     if (uri != null) {
-      final response = await http
-          .get(uri)
-          .timeout(const Duration(seconds: 20));
-      if (response.statusCode == 200) {
-        return response.bodyBytes;
-      }
-      throw Exception(
-        'Gagal mengunduh PDF dari server (HTTP ${response.statusCode}).',
-      );
+      return ProposalDocumentService.download(uri);
     }
 
     if (!kIsWeb) {
@@ -113,9 +108,7 @@ class _ProposalPdfPreviewScreenState extends State<ProposalPdfPreviewScreen> {
       }
     }
 
-    throw Exception(
-      'File PDF tidak ditemukan di perangkat maupun di server.',
-    );
+    throw Exception('File PDF tidak ditemukan di perangkat maupun di server.');
   }
 
   @override
@@ -168,46 +161,46 @@ class _ProposalPdfPreviewScreenState extends State<ProposalPdfPreviewScreen> {
               ),
             )
           : _errorMessage != null
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.picture_as_pdf_outlined,
-                          size: 48,
-                          color: AppColors.error,
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          _errorMessage!,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontSize: 13.5,
-                            color: AppColors.textSecondary,
-                            height: 1.45,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        ElevatedButton.icon(
-                          onPressed: _loadPdf,
-                          icon: const Icon(Icons.refresh_rounded, size: 18),
-                          label: const Text('Coba Lagi'),
-                        ),
-                      ],
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.picture_as_pdf_outlined,
+                      size: 48,
+                      color: AppColors.error,
                     ),
-                  ),
-                )
-              : PdfPreview(
-                  build: (_) async => _pdfBytes!,
-                  pdfFileName: fileName,
-                  canChangePageFormat: false,
-                  canChangeOrientation: false,
-                  canDebug: false,
-                  allowPrinting: true,
-                  allowSharing: true,
+                    const SizedBox(height: 12),
+                    Text(
+                      _errorMessage!,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        color: AppColors.textSecondary,
+                        height: 1.45,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    ElevatedButton.icon(
+                      onPressed: _loadPdf,
+                      icon: const Icon(Icons.refresh_rounded, size: 18),
+                      label: const Text('Coba Lagi'),
+                    ),
+                  ],
                 ),
+              ),
+            )
+          : PdfPreview(
+              build: (_) async => _pdfBytes!,
+              pdfFileName: fileName,
+              canChangePageFormat: false,
+              canChangeOrientation: false,
+              canDebug: false,
+              allowPrinting: true,
+              allowSharing: true,
+            ),
     );
   }
 }

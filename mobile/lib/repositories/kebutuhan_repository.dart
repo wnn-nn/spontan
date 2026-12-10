@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core/services/api_service.dart';
 import '../core/services/auth_storage.dart';
 import '../core/services/local_database.dart';
+import '../core/services/event_cache_scope.dart';
 import '../models/kebutuhan_model.dart';
 
 /// Repository in-memory untuk mengelola data [KebutuhanModel].
@@ -37,12 +38,21 @@ class KebutuhanRepository {
   SharedPreferences? _prefs;
   bool get hasLocalStorage => LocalDatabase.instance.isReady || _prefs != null;
 
+  Future<void> reconcileEvents() async {
+    _sessionRevision++;
+    _items.removeWhere((k) => !EventCacheScope.isVisible(k.eventId));
+    _seededEventIds.removeWhere((id) => !EventCacheScope.isVisible(id));
+    await _persistToLocal();
+  }
+
   /// Memuat data kebutuhan yang tersimpan secara lokal di SQLite (atau SharedPreferences fallback).
   Future<void> initLocalStorage({SharedPreferences? prefs}) async {
     try {
-      _prefs = prefs ??
-          await SharedPreferences.getInstance()
-              .timeout(const Duration(milliseconds: 400));
+      _prefs =
+          prefs ??
+          await SharedPreferences.getInstance().timeout(
+            const Duration(milliseconds: 400),
+          );
     } catch (_) {
       // Abaikan jika SharedPreferences belum tersedia di lingkungan test
     }
@@ -65,7 +75,10 @@ class KebutuhanRepository {
         // Migrasi satu kali dari SharedPreferences lama ke SQLite
         _loadFromPrefs();
         if (_items.isNotEmpty || _seededEventIds.isNotEmpty) {
-          await LocalDatabase.instance.replaceKebutuhan(_items, _seededEventIds);
+          await LocalDatabase.instance.replaceKebutuhan(
+            _items,
+            _seededEventIds,
+          );
         }
         return;
       }
@@ -81,7 +94,9 @@ class KebutuhanRepository {
       _items
         ..clear()
         ..addAll(
-          decoded.map((e) => KebutuhanModel.fromJson(e as Map<String, dynamic>)),
+          decoded.map(
+            (e) => KebutuhanModel.fromJson(e as Map<String, dynamic>),
+          ),
         );
     }
     final rawSeeded = _prefs?.getStringList(_seededKey);
@@ -160,6 +175,7 @@ class KebutuhanRepository {
     Future<List<KebutuhanModel>> Function(String eventId)? apiFetcher,
   }) async {
     final revision = _sessionRevision;
+    if (!EventCacheScope.isVisible(eventId)) return [];
     final token = apiFetcher == null ? AuthStorage.cachedToken : 'injected';
 
     if (apiFetcher != null || (token != null && token.isNotEmpty)) {
@@ -171,6 +187,8 @@ class KebutuhanRepository {
         _items.removeWhere((k) => k.eventId == eventId);
         _items.addAll(remote);
         await _persistToLocal();
+      } on ApiFailure catch (e) {
+        if (e.statusCode == 401 || e.isStaleSession) rethrow;
       } catch (_) {
         // Fallback aman ke penyimpanan lokal jika backend belum aktif
       }
@@ -190,17 +208,21 @@ class KebutuhanRepository {
 
   /// Menambahkan [kebutuhan] baru ke repository, menyimpan ke cache lokal perangkat,
   /// dan menyinkronkannya ke API bila login.
-  Future<void> add(KebutuhanModel kebutuhan) async {
+  Future<KebutuhanModel> add(KebutuhanModel kebutuhan) async {
+    final revision = _sessionRevision;
     KebutuhanModel toStore = kebutuhan;
     if (_hasAuthToken && _isServerId(kebutuhan.eventId)) {
-      try {
-        toStore = await ApiService.createKebutuhan(kebutuhan);
-      } catch (_) {
-        // Fallback aman ke memori & storage lokal bila backend offline
-      }
+      toStore = await ApiService.createKebutuhan(kebutuhan);
+    }
+    if (revision != _sessionRevision) {
+      throw const ApiFailure(
+        'Data telah berubah. Muat ulang sebelum mencoba lagi.',
+        isStaleSession: true,
+      );
     }
     _items.add(toStore);
     await _persistToLocal();
+    return toStore;
   }
 
   // ── Update ─────────────────────────────────────────────────────────────────
@@ -208,21 +230,27 @@ class KebutuhanRepository {
   /// Memperbarui kebutuhan yang sudah ada berdasarkan [kebutuhan.id].
   ///
   /// Melempar [ArgumentError] jika kebutuhan dengan ID tersebut tidak ditemukan.
-  Future<void> update(KebutuhanModel kebutuhan) async {
+  Future<KebutuhanModel> update(KebutuhanModel kebutuhan) async {
+    final revision = _sessionRevision;
     final index = _items.indexWhere((k) => k.id == kebutuhan.id);
     if (index == -1) {
-      throw ArgumentError('Kebutuhan dengan id "${kebutuhan.id}" tidak ditemukan.');
+      throw ArgumentError(
+        'Kebutuhan dengan id "${kebutuhan.id}" tidak ditemukan.',
+      );
     }
     KebutuhanModel updated = kebutuhan;
     if (_hasAuthToken && _isServerId(kebutuhan.id)) {
-      try {
-        updated = await ApiService.updateKebutuhan(kebutuhan);
-      } catch (_) {
-        // Pertahankan pembaruan lokal bila backend offline
-      }
+      updated = await ApiService.updateKebutuhan(kebutuhan);
+    }
+    if (revision != _sessionRevision) {
+      throw const ApiFailure(
+        'Data telah berubah. Muat ulang sebelum mencoba lagi.',
+        isStaleSession: true,
+      );
     }
     _items[index] = updated;
     await _persistToLocal();
+    return updated;
   }
 
   // ── Delete ─────────────────────────────────────────────────────────────────
@@ -231,12 +259,15 @@ class KebutuhanRepository {
   ///
   /// Tidak melakukan apa-apa jika ID tidak ditemukan (idempotent).
   Future<void> delete(String id) async {
+    final revision = _sessionRevision;
     if (_hasAuthToken && _isServerId(id)) {
-      try {
-        await ApiService.deleteKebutuhan(id);
-      } catch (_) {
-        // Tetap hapus dari cache lokal bila backend offline
-      }
+      await ApiService.deleteKebutuhan(id);
+    }
+    if (revision != _sessionRevision) {
+      throw const ApiFailure(
+        'Data telah berubah. Muat ulang sebelum mencoba lagi.',
+        isStaleSession: true,
+      );
     }
     _items.removeWhere((k) => k.id == id);
     await _persistToLocal();

@@ -16,20 +16,19 @@ subprojects {
     project.layout.buildDirectory.value(newSubprojectBuildDir)
 }
 subprojects {
-    project.evaluationDependsOn(":app")
-}
-subprojects {
     if (name != "app") {
-        afterEvaluate {
-            plugins.withId("com.android.library") {
-                extensions.configure<com.android.build.gradle.LibraryExtension> {
-                    if ((compileSdk ?: 0) < 36) {
-                        compileSdk = 36
+        plugins.withId("com.android.library") {
+            extensions.configure<com.android.build.api.variant.LibraryAndroidComponentsExtension>("androidComponents") {
+                // Pastikan seluruh plugin Android library (mis. file_picker 8.x API 34) memakai minimal compileSdk 36.
+                finalizeDsl { android ->
+                    if ((android.compileSdk ?: 0) < 36) {
+                        android.compileSdk = 36
                     }
                 }
             }
         }
     }
+    project.evaluationDependsOn(":app")
 }
 
 tasks.register<Delete>("clean") {

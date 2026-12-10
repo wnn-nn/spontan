@@ -40,15 +40,18 @@ class _SessionStartScreenState extends State<SessionStartScreen> {
       final user = await ApiService.getMe();
       if (!mounted) return;
       await AuthStorage.saveUser(user);
+      await SessionData.prepareForNavigation();
       if (!mounted) return;
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(builder: (_) => const MainNavigationScreen()),
       );
     } on ApiFailure catch (e) {
       if (!mounted) return;
+      if (e.isStaleSession) return;
       if (e.statusCode == 401 || e.statusCode == 404) {
         await _login(notice: 'Sesi telah berakhir. Silakan masuk kembali.');
       } else {
+        // Pisahkan timeout / offline / 5xx dari sesi invalid: pertahankan token & beri opsi retry
         setState(() => _error = e.message);
       }
     } catch (_) {

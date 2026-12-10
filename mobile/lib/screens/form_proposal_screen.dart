@@ -28,10 +28,11 @@ class FormProposalScreen extends StatefulWidget {
     required SponsorModel sponsor,
   }) async {
     final eventId = event?.idEvent.toString() ?? '1';
-    final existing = await ProposalRepository.instance.findActiveOrDraftForSponsor(
-      eventId: eventId,
-      sponsorId: sponsor.idSponsor,
-    );
+    final existing = await ProposalRepository.instance
+        .findActiveOrDraftForSponsor(
+          eventId: eventId,
+          sponsorId: sponsor.idSponsor,
+        );
     if (!context.mounted) return false;
 
     if (existing != null) {
@@ -39,7 +40,9 @@ class FormProposalScreen extends StatefulWidget {
       final openExisting = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
           title: Text(
             isDraft ? 'Draft Proposal Sudah Ada' : 'Proposal Sudah Diajukan',
             style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
@@ -126,9 +129,7 @@ class _FormProposalScreenState extends State<FormProposalScreen> {
       widget.existingDraft!.status == AppConstants.statusProposalDraft;
 
   String get _eventId =>
-      widget.event?.idEvent.toString() ??
-      widget.existingDraft?.eventId ??
-      '1';
+      widget.event?.idEvent.toString() ?? widget.existingDraft?.eventId ?? '1';
 
   String get _eventName =>
       widget.event?.judul ??
@@ -245,14 +246,15 @@ class _FormProposalScreenState extends State<FormProposalScreen> {
         statusDiperbaruiPada: now,
       );
 
+      var savedId = draftId;
       if (_isEditDraft) {
         await _repository.update(baseProposal);
       } else {
-        await _repository.add(baseProposal);
+        savedId = (await _repository.add(baseProposal)).id;
       }
 
       if (submitImmediately) {
-        await _repository.submit(draftId);
+        await _repository.submit(savedId);
       }
 
       if (!mounted) return;
@@ -261,7 +263,11 @@ class _FormProposalScreenState extends State<FormProposalScreen> {
         SnackBar(
           content: Row(
             children: [
-              const Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
+              const Icon(
+                Icons.check_circle_rounded,
+                color: Colors.white,
+                size: 20,
+              ),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -272,9 +278,13 @@ class _FormProposalScreenState extends State<FormProposalScreen> {
               ),
             ],
           ),
-          backgroundColor: submitImmediately ? AppColors.success : AppColors.primary,
+          backgroundColor: submitImmediately
+              ? AppColors.success
+              : AppColors.primary,
           behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
         ),
       );
 
@@ -390,17 +400,26 @@ class _FormProposalScreenState extends State<FormProposalScreen> {
               _buildTargetInfoCard(),
               const SizedBox(height: 20),
 
-              _buildFieldLabel('Bentuk Dukungan yang Diajukan', isRequired: true),
+              _buildFieldLabel(
+                'Bentuk Dukungan yang Diajukan',
+                isRequired: true,
+              ),
               const SizedBox(height: 8),
               _buildJenisDropdown(),
               const SizedBox(height: 20),
 
-              _buildFieldLabel('Surat Pengantar / Isi Proposal', isRequired: true),
+              _buildFieldLabel(
+                'Surat Pengantar / Isi Proposal',
+                isRequired: true,
+              ),
               const SizedBox(height: 8),
               _buildIsiProposalField(),
               const SizedBox(height: 20),
 
-              _buildFieldLabel('Dokumen Proposal Lengkap (PDF)', isRequired: true),
+              _buildFieldLabel(
+                'Dokumen Proposal Lengkap (PDF)',
+                isRequired: true,
+              ),
               const SizedBox(height: 8),
               FileUploadWidget(
                 mode: FileUploadMode.pdf,
@@ -442,7 +461,11 @@ class _FormProposalScreenState extends State<FormProposalScreen> {
         children: [
           Row(
             children: [
-              const Icon(Icons.event_note_rounded, size: 18, color: AppColors.primary),
+              const Icon(
+                Icons.event_note_rounded,
+                size: 18,
+                color: AppColors.primary,
+              ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -459,7 +482,11 @@ class _FormProposalScreenState extends State<FormProposalScreen> {
           const SizedBox(height: 6),
           Row(
             children: [
-              const Icon(Icons.business_rounded, size: 18, color: AppColors.primary),
+              const Icon(
+                Icons.business_rounded,
+                size: 18,
+                color: AppColors.primary,
+              ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -530,12 +557,8 @@ class _FormProposalScreenState extends State<FormProposalScreen> {
         height: 1.45,
       ),
       decoration: InputDecoration(
-        hintText:
-            'Tuliskan surat pengantar singkat, tujuan acara, dan benefit yang ditawarkan ke sponsor (min. 20 karakter)...',
-        hintStyle: const TextStyle(
-          color: AppColors.textMuted,
-          fontSize: 13,
-        ),
+        hintText: 'Tuliskan surat pengantar singkat, tujuan acara, dan benefit yang ditawarkan ke sponsor (min. 20 karakter)...',
+        hintStyle: const TextStyle(color: AppColors.textMuted, fontSize: 13),
         filled: true,
         fillColor: AppColors.surface,
         contentPadding: const EdgeInsets.all(16),
@@ -566,7 +589,9 @@ class _FormProposalScreenState extends State<FormProposalScreen> {
           width: double.infinity,
           height: 52,
           child: ElevatedButton.icon(
-            onPressed: _isSubmitting ? null : () => _saveProposal(submitImmediately: true),
+            onPressed: _isSubmitting
+                ? null
+                : () => _saveProposal(submitImmediately: true),
             icon: _isSubmitting
                 ? const SizedBox(
                     width: 18,
@@ -595,7 +620,9 @@ class _FormProposalScreenState extends State<FormProposalScreen> {
           width: double.infinity,
           height: 48,
           child: OutlinedButton.icon(
-            onPressed: _isSubmitting ? null : () => _saveProposal(submitImmediately: false),
+            onPressed: _isSubmitting
+                ? null
+                : () => _saveProposal(submitImmediately: false),
             icon: const Icon(Icons.save_outlined, size: 18),
             label: const Text(
               'Simpan sebagai Draft',

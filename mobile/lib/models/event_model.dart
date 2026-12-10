@@ -12,6 +12,9 @@ class EventModel {
   final List<String> targetAudiences;
   final String? posterEvent;
   final String? createdAt;
+  final int scheduleVersion;
+  final int statusVersion;
+  final String? statusChangedAt;
 
   EventModel({
     required this.idEvent,
@@ -27,6 +30,9 @@ class EventModel {
     required this.targetAudiences,
     this.posterEvent,
     this.createdAt,
+    this.scheduleVersion = 1,
+    this.statusVersion = 0,
+    this.statusChangedAt,
   });
 
   factory EventModel.fromJson(Map<String, dynamic> json) {
@@ -47,12 +53,16 @@ class EventModel {
           ? json['estimasi_peserta']
           : int.tryParse(json['estimasi_peserta'].toString()) ?? 0,
       status: json['status'] ?? 'draft',
-      targetAudiences: (json['target_audiences'] as List<dynamic>?)
+      targetAudiences:
+          (json['target_audiences'] as List<dynamic>?)
               ?.map((e) => e.toString())
               .toList() ??
           [],
       posterEvent: json['poster_event']?.toString(),
       createdAt: json['created_at']?.toString(),
+      scheduleVersion: int.tryParse('${json['schedule_version']}') ?? 1,
+      statusVersion: int.tryParse('${json['status_version']}') ?? 0,
+      statusChangedAt: json['status_changed_at']?.toString(),
     );
   }
 
@@ -60,6 +70,12 @@ class EventModel {
     'aktif' => 'Aktif',
     'selesai' => 'Selesai',
     _ => 'Draft',
+  };
+
+  String? get nextStatus => switch (status) {
+    'draft' => 'aktif',
+    'aktif' => 'selesai',
+    _ => null,
   };
 
   Map<String, dynamic> toJson() {
@@ -77,6 +93,9 @@ class EventModel {
       'status': status,
       'target_audiences': targetAudiences,
       'created_at': createdAt,
+      'schedule_version': scheduleVersion,
+      'status_version': statusVersion,
+      'status_changed_at': statusChangedAt,
     };
   }
 }

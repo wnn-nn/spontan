@@ -20,6 +20,8 @@ class EventListFeedback extends StatelessWidget {
       children: [
         if (events.loading) const LinearProgressIndicator(),
         if (error != null) ...[
+          if (events.showingOfflineSnapshot)
+            const Text('Offline — menampilkan daftar terakhir akun ini.'),
           Text(error),
           TextButton(onPressed: events.refresh, child: const Text('Coba lagi')),
         ],

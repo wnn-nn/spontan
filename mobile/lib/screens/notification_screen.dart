@@ -28,123 +28,240 @@ class NotificationScreen extends StatelessWidget {
         ),
         actions: [
           IconButton(
-            tooltip: 'Status Perangkat FCM',
-            icon: const Icon(
-              Icons.phonelink_setup_rounded,
-              color: AppColors.textPrimary,
-            ),
-            onPressed: () => _showFcmStatusSheet(context),
+            tooltip: 'Tandai semua dibaca',
+            icon: const Icon(Icons.done_all),
+            onPressed: () async {
+              await NotificationRepository.instance.markAllRead();
+            },
           ),
+          IconButton(
+            tooltip: 'Izin notifikasi',
+            icon: const Icon(Icons.notifications_outlined),
+            onPressed: () async {
+              await NotificationService.instance.requestDevicePermission();
+            },
+          ),
+          if (kDebugMode)
+            IconButton(
+              tooltip: 'Status Perangkat FCM',
+              icon: const Icon(
+                Icons.phonelink_setup_rounded,
+                color: AppColors.textPrimary,
+              ),
+              onPressed: () => _showFcmStatusSheet(context),
+            ),
         ],
       ),
       body: ValueListenableBuilder<List<Map<String, dynamic>>>(
         valueListenable: NotificationRepository.instance.notifications,
-        builder: (context, notifications, _) => ListView.separated(
-          padding: const EdgeInsets.all(16),
-          itemCount: notifications.length,
-          separatorBuilder: (context, index) => const SizedBox(height: 10),
-          itemBuilder: (context, index) {
-            final notif = notifications[index];
-            final isUnread = notif['isUnread'] as bool? ?? false;
-            final type = notif['type'] as String? ?? 'matching';
-
-            IconData icon;
-            Color iconColor;
-            Color iconBg;
-
-            if (type == 'accepted') {
-              icon = Icons.check_circle_rounded;
-              iconColor = const Color(0xFF059669);
-              iconBg = const Color(0xFFD1FAE5);
-            } else if (type == 'rejected') {
-              icon = Icons.cancel_rounded;
-              iconColor = const Color(0xFFDC2626);
-              iconBg = const Color(0xFFFEE2E2);
-            } else if (type == 'submitted') {
-              icon = Icons.send_rounded;
-              iconColor = AppColors.primary;
-              iconBg = AppColors.primaryLight;
-            } else if (type == 'reminder') {
-              icon = Icons.access_time_filled_rounded;
-              iconColor = const Color(0xFFD97706);
-              iconBg = const Color(0xFFFEF3C7);
-            } else {
-              icon = Icons.auto_awesome_rounded;
-              iconColor = AppColors.primary;
-              iconBg = AppColors.primaryLight;
-            }
-
-          return Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: isUnread ? AppColors.surface : AppColors.surface.withValues(alpha: 0.7),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: isUnread ? AppColors.primary.withValues(alpha: 0.3) : AppColors.border,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: isUnread ? 0.03 : 0.01),
-                  blurRadius: 6,
-                  offset: const Offset(0, 2),
-                ),
-              ],
+        builder: (context, notifications, _) => Column(
+          children: [
+            ValueListenableBuilder<AuthorizationStatus?>(
+              valueListenable: NotificationService.instance.authorizationStatus,
+              builder: (context, status, _) =>
+                  status == AuthorizationStatus.denied ||
+                      status == AuthorizationStatus.deniedPermanently
+                  ? const Padding(
+                      padding: EdgeInsets.all(12),
+                      child: Text(
+                        'Popup tidak diizinkan. Riwayat tetap tersedia saat aplikasi dibuka. Aktifkan melalui izin notifikasi atau Setelan Android.',
+                      ),
+                    )
+                  : const SizedBox.shrink(),
             ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: iconBg,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(icon, color: iconColor, size: 20),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Expanded(
-                            child: Text(
-                              notif['title'] as String,
-                              style: TextStyle(
-                                fontWeight: isUnread ? FontWeight.bold : FontWeight.w600,
-                                fontSize: 14,
-                                color: AppColors.textPrimary,
+            ValueListenableBuilder<String?>(
+              valueListenable: NotificationRepository.instance.persistenceError,
+              builder: (_, error, _) =>
+                  error == null ? const SizedBox.shrink() : Text(error),
+            ),
+            if (notifications.isEmpty)
+              const Expanded(
+                child: Center(child: Text('Belum ada notifikasi.')),
+              )
+            else
+              Expanded(
+                child: ListView.separated(
+                  padding: const EdgeInsets.all(16),
+                  itemCount: notifications.length,
+                  separatorBuilder: (context, index) =>
+                      const SizedBox(height: 10),
+                  itemBuilder: (context, index) {
+                    final notif = notifications[index];
+                    final isUnread = notif['isUnread'] as bool? ?? false;
+                    final type = notif['type'] as String? ?? 'matching';
+                    final isEventUnavailable =
+                        notif['event_unavailable'] == true;
+
+                    IconData icon;
+                    Color iconColor;
+                    Color iconBg;
+
+                    if (type == 'accepted') {
+                      icon = Icons.check_circle_rounded;
+                      iconColor = const Color(0xFF059669);
+                      iconBg = const Color(0xFFD1FAE5);
+                    } else if (type == 'rejected') {
+                      icon = Icons.cancel_rounded;
+                      iconColor = const Color(0xFFDC2626);
+                      iconBg = const Color(0xFFFEE2E2);
+                    } else if (type == 'submitted') {
+                      icon = Icons.send_rounded;
+                      iconColor = AppColors.primary;
+                      iconBg = AppColors.primaryLight;
+                    } else if (type == 'reminder' || type == 'deadline_event') {
+                      icon = Icons.access_time_filled_rounded;
+                      iconColor = const Color(0xFFD97706);
+                      iconBg = const Color(0xFFFEF3C7);
+                    } else {
+                      icon = Icons.auto_awesome_rounded;
+                      iconColor = AppColors.primary;
+                      iconBg = AppColors.primaryLight;
+                    }
+
+                    return GestureDetector(
+                      key: ValueKey('notification-${notif['id']}'),
+                      onTap: () async {
+                        await NotificationRepository.instance.markRead(
+                          notif['id'].toString(),
+                        );
+                        final payload = notif['payload'];
+                        if (payload is Map) {
+                          await NotificationService.instance
+                              .handleDataNavigation(
+                                Map<String, dynamic>.from(payload),
+                              );
+                        } else if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Notifikasi lama ini tidak memiliki tautan detail.',
                               ),
                             ),
+                          );
+                        }
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: isUnread
+                              ? AppColors.surface
+                              : AppColors.surface.withValues(alpha: 0.7),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: isUnread
+                                ? AppColors.primary.withValues(alpha: 0.3)
+                                : AppColors.border,
                           ),
-                          const SizedBox(width: 8),
-                          Text(
-                            notif['time'] as String,
-                            style: const TextStyle(
-                              fontSize: 11,
-                              color: AppColors.textSecondary,
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(
+                                alpha: isUnread ? 0.03 : 0.01,
+                              ),
+                              blurRadius: 6,
+                              offset: const Offset(0, 2),
                             ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        notif['message'] as String,
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          color: AppColors.textSecondary,
-                          height: 1.35,
+                          ],
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: iconBg,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(icon, color: iconColor, size: 20),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          notif['title'] as String,
+                                          style: TextStyle(
+                                            fontWeight: isUnread
+                                                ? FontWeight.bold
+                                                : FontWeight.w600,
+                                            fontSize: 14,
+                                            color: AppColors.textPrimary,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Text(
+                                        notif['time'] as String,
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          color: AppColors.textSecondary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    notif['message'] as String,
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      color: AppColors.textSecondary,
+                                      height: 1.35,
+                                    ),
+                                  ),
+                                  if (isEventUnavailable) ...[
+                                    const SizedBox(height: 6),
+                                    Container(
+                                      key: ValueKey(
+                                        'notification-unavailable-${notif['id']}',
+                                      ),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 3,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.surfaceMuted,
+                                        borderRadius: BorderRadius.circular(6),
+                                        border: Border.all(
+                                          color: AppColors.border,
+                                        ),
+                                      ),
+                                      child: const Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            Icons.event_busy_outlined,
+                                            size: 13,
+                                            color: AppColors.textMuted,
+                                          ),
+                                          SizedBox(width: 4),
+                                          Text(
+                                            'Event tidak tersedia',
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w600,
+                                              color: AppColors.textMuted,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ],
-                  ),
+                    );
+                  },
                 ),
-              ],
-            ),
-          );
-        },
+              ),
+          ],
         ),
       ),
     );
@@ -250,7 +367,10 @@ class NotificationScreen extends StatelessWidget {
                         if (!sheetContext.mounted) return;
                         Navigator.pop(sheetContext);
                       },
-                      icon: const Icon(Icons.notifications_active_rounded, size: 18),
+                      icon: const Icon(
+                        Icons.notifications_active_rounded,
+                        size: 18,
+                      ),
                       label: const Text('Uji Pop-Up di HP Sekarang'),
                     ),
                   ),
@@ -277,10 +397,7 @@ class NotificationScreen extends StatelessWidget {
       children: [
         Text(
           label,
-          style: const TextStyle(
-            fontSize: 12,
-            color: AppColors.textSecondary,
-          ),
+          style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
         ),
         const SizedBox(height: 4),
         ValueListenableBuilder<String?>(
@@ -328,9 +445,8 @@ class NotificationScreen extends StatelessWidget {
                       if (!sheetContext.mounted) return;
                       Navigator.pop(sheetContext);
                       if (!context.mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text(copiedMessage)),
-                      );
+                      ScaffoldMessenger.of(context)
+                          .showSnackBar(SnackBar(content: Text(copiedMessage)));
                     },
                     icon: const Icon(Icons.copy_rounded, size: 18),
                     label: Text(copyLabel),

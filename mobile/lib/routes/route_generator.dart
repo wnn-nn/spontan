@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/services/event_store.dart';
 import '../models/event_model.dart';
 import '../models/kebutuhan_model.dart';
 import '../models/matching_score_model.dart';
@@ -66,7 +67,10 @@ class RouteGenerator {
         final id = argument is EventModel ? argument.idEvent : argument;
         return MaterialPageRoute(
           builder: (_) => id is int && id > 0
-              ? EventDetailScreen(eventId: id)
+              ? EventDetailScreen(
+                  eventId: id,
+                  events: EventStore.activeInstance,
+                )
               : _RouteNotFoundScreen(routeName: settings.name),
           settings: settings,
         );

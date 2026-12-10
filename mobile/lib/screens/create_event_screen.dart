@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../core/constants/app_colors.dart';
 import '../core/services/api_service.dart';
 import '../core/utils/description_validator.dart';
+import '../core/utils/product_calendar.dart';
 import '../core/utils/title_validator.dart';
 import '../core/widgets/event_poster.dart';
 import '../core/widgets/file_upload_widget.dart';
@@ -93,11 +94,13 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
 
   // DatePicker Tanggal Mulai (PRD v1.1 §3.1 B.5: tidak boleh sebelum hari ini)
   Future<void> _pickStartDate() async {
-    final now = DateTime.now();
+    final now = ProductCalendar.today();
     final today = DateTime(now.year, now.month, now.day);
     final picked = await showDatePicker(
       context: context,
-      initialDate: _startDate != null && _startDate!.isAfter(today) ? _startDate! : today,
+      initialDate: _startDate != null && _startDate!.isAfter(today)
+          ? _startDate!
+          : today,
       firstDate: today,
       lastDate: DateTime(now.year + 5),
       builder: (context, child) {
@@ -128,12 +131,12 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
 
   // DatePicker Tanggal Selesai
   Future<void> _pickEndDate() async {
-    final initial = _endDate ?? _startDate ?? DateTime.now();
+    final initial = _endDate ?? _startDate ?? ProductCalendar.today();
     final picked = await showDatePicker(
       context: context,
       initialDate: initial,
-      firstDate: _startDate ?? DateTime(DateTime.now().year - 1),
-      lastDate: DateTime(DateTime.now().year + 5),
+      firstDate: _startDate ?? ProductCalendar.today(),
+      lastDate: DateTime(ProductCalendar.today().year + 5),
       builder: (context, child) {
         return Theme(
           data: Theme.of(context).copyWith(
@@ -165,11 +168,17 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
       setState(() => _dateError = 'Tanggal selesai wajib dipilih.');
       return false;
     }
-    final now = DateTime.now();
+    final now = ProductCalendar.today();
     final today = DateTime(now.year, now.month, now.day);
-    final startDay = DateTime(_startDate!.year, _startDate!.month, _startDate!.day);
+    final startDay = DateTime(
+      _startDate!.year,
+      _startDate!.month,
+      _startDate!.day,
+    );
     if (startDay.isBefore(today)) {
-      setState(() => _dateError = 'Tanggal mulai tidak boleh sebelum hari ini.');
+      setState(
+        () => _dateError = 'Tanggal mulai tidak boleh sebelum hari ini.',
+      );
       return false;
     }
     // Aturan: Tanggal selesai tidak boleh lebih awal daripada tanggal mulai. Tanggal yang sama diperbolehkan.
@@ -972,7 +981,10 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: Color.fromARGB(255, 109, 111, 116), width: 1.6),
+        borderSide: const BorderSide(
+          color: Color.fromARGB(255, 109, 111, 116),
+          width: 1.6,
+        ),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),

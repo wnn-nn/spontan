@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../core/constants/api_constants.dart';
 import '../core/constants/app_colors.dart';
 import '../core/services/api_service.dart';
+import '../core/services/session_data.dart';
 import 'register_screen.dart';
 import 'main_navigation_screen.dart';
 
@@ -187,14 +188,23 @@ class _LoginScreenState extends State<LoginScreen> {
                                       isTesting = true;
                                       testSuccess = null;
                                     });
-                                    final ok = await ApiConstants.checkHealth(controller.text.trim());
-                                    setModalState(() {
-                                      isTesting = false;
-                                      testSuccess = ok;
-                                      testMessage = ok
-                                          ? 'Berhasil terhubung ke Backend SPONTAN!'
-                                          : 'Gagal terhubung ke server.';
-                                    });
+                                    try {
+                                      ApiConstants.validateBaseUrl(controller.text.trim());
+                                      final ok = await ApiConstants.checkHealth(controller.text.trim());
+                                      setModalState(() {
+                                        isTesting = false;
+                                        testSuccess = ok;
+                                        testMessage = ok
+                                            ? 'Berhasil terhubung ke Backend SPONTAN!'
+                                            : 'Gagal terhubung ke server.';
+                                      });
+                                    } on FormatException catch (e) {
+                                      setModalState(() {
+                                        isTesting = false;
+                                        testSuccess = false;
+                                        testMessage = e.message;
+                                      });
+                                    }
                                   },
                             style: OutlinedButton.styleFrom(
                               padding: const EdgeInsets.symmetric(vertical: 12),
@@ -215,18 +225,25 @@ class _LoginScreenState extends State<LoginScreen> {
                         Expanded(
                           child: ElevatedButton(
                             onPressed: () async {
-                              await ApiConstants.setBaseUrl(controller.text.trim());
-                              if (context.mounted) {
-                                Navigator.pop(ctx);
-                                setState(() {
-                                  _errorMessage = null;
+                              try {
+                                await ApiConstants.setBaseUrl(controller.text.trim());
+                                if (context.mounted) {
+                                  Navigator.pop(ctx);
+                                  setState(() {
+                                    _errorMessage = null;
+                                  });
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text('Server backend diubah ke: ${ApiConstants.baseUrl}'),
+                                      backgroundColor: AppColors.primary,
+                                    ),
+                                  );
+                                }
+                              } on FormatException catch (e) {
+                                setModalState(() {
+                                  testSuccess = false;
+                                  testMessage = e.message;
                                 });
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text('Server backend diubah ke: ${ApiConstants.baseUrl}'),
-                                    backgroundColor: AppColors.primary,
-                                  ),
-                                );
                               }
                             },
                             style: ElevatedButton.styleFrom(
@@ -261,23 +278,25 @@ class _LoginScreenState extends State<LoginScreen> {
     });
 
     final res = await ApiService.login(
-      email: _emailController.text.trim(),
+      email: _emailController.text.trim().toLowerCase(),
       password: _passwordController.text,
     );
 
     if (!mounted) return;
 
-    setState(() {
-      _isLoading = false;
-    });
-
     if (res['success'] == true) {
+      await SessionData.prepareForNavigation();
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+      });
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(builder: (context) => const MainNavigationScreen()),
       );
     } else {
       setState(() {
+        _isLoading = false;
         _errorMessage = res['message'];
       });
     }

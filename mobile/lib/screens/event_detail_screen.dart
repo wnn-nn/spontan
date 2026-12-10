@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import '../core/constants/app_colors.dart';
 import '../core/services/api_service.dart';
 import '../core/services/event_store.dart';
+import '../core/services/event_reconciler.dart';
+import '../core/services/event_cache_scope.dart';
 import '../core/widgets/event_poster.dart';
 import '../core/utils/matching_calculator.dart';
 import '../models/app_constants.dart';
@@ -51,7 +53,31 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
   @override
   void initState() {
     super.initState();
+    widget.events?.addListener(_onEventsChanged);
     unawaited(_loadEvent());
+  }
+
+  @override
+  void dispose() {
+    widget.events?.removeListener(_onEventsChanged);
+    super.dispose();
+  }
+
+  void _onEventsChanged() {
+    if (!mounted) return;
+    final events = widget.events!;
+    for (final item in events.items) {
+      if (item.idEvent == widget.eventId) {
+        setState(() => _event = item);
+        return;
+      }
+    }
+    if (_event != null && !events.loading && events.error == null) {
+      setState(() {
+        _event = null;
+        _loadError = 'Event sudah tidak tersedia. Muat ulang daftar event.';
+      });
+    }
   }
 
   Future<void> _loadEvent() async {
@@ -59,6 +85,13 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     try {
       final event = await ApiService.getEvent(widget.eventId);
       if (!mounted) return;
+      if (!EventCacheScope.canApplySave(widget.eventId.toString())) {
+        setState(
+          () => _loadError =
+              'Event sudah tidak tersedia. Muat ulang daftar event.',
+        );
+        return;
+      }
       setState(() => _event = event);
       unawaited(_loadKebutuhanData());
       unawaited(_loadModul3Data());
@@ -70,14 +103,21 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
   Future<void> _editEvent() async {
     final updated = await Navigator.push<EventModel>(
       context,
-      MaterialPageRoute(builder: (_) => EditEventScreen(event: _effectiveEvent)),
+      MaterialPageRoute(
+        builder: (_) => EditEventScreen(event: _effectiveEvent),
+      ),
     );
-    if (!mounted || updated == null) return;
+    if (!mounted ||
+        updated == null ||
+        !EventCacheScope.canApplySave(widget.eventId.toString())) {
+      return;
+    }
     setState(() => _event = updated);
     unawaited(widget.events?.saved(updated));
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Event berhasil diperbarui.')),
-    );
+    unawaited(_loadModul3Data());
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Event berhasil diperbarui.')));
   }
 
   Future<void> _deleteEvent() async {
@@ -85,7 +125,9 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Hapus event?'),
-        content: Text('Hapus "${_effectiveEvent.judul}" dari daftar event Anda?'),
+        content: Text(
+          'Hapus "${_effectiveEvent.judul}" dari daftar event Anda?',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -101,36 +143,60 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     if (!mounted || confirmed != true) return;
     setState(() => _deleting = true);
     try {
-      await ApiService.deleteEvent(widget.eventId);
+      final disposition = await ApiService.deleteEvent(widget.eventId);
+      // Reconcile after server confirmation even if the detail route was closed.
+      if (widget.events != null) {
+        await widget.events!.deleted(
+          widget.eventId,
+          disposition: disposition,
+        );
+      } else {
+        await EventReconciler.deleted(
+          widget.eventId,
+          disposition: disposition,
+        );
+      }
       if (!mounted) return;
-      unawaited(widget.events?.deleted(widget.eventId));
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Event berhasil dihapus.')),
+        SnackBar(
+          content: Text(
+            disposition == 'archived'
+                ? 'Event diarsipkan untuk menjaga histori proposal.'
+                : 'Event berhasil dihapus.',
+          ),
+        ),
       );
       Navigator.pop(context);
     } catch (e) {
       if (!mounted) return;
       setState(() => _deleting = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString())),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.toString())));
     }
   }
 
   Future<void> _loadKebutuhanData() async {
-    final items = await KebutuhanRepository().getByEvent(widget.eventId.toString());
-    if (mounted) setState(() => _kebutuhanList = items);
+    try {
+      final items = await KebutuhanRepository().getByEvent(
+        widget.eventId.toString(),
+      );
+      if (mounted) setState(() => _kebutuhanList = items);
+    } on ApiFailure catch (e) {
+      if (mounted) setState(() => _loadError = e.toString());
+    }
   }
 
   Future<void> _loadModul3Data() async {
     final sponsors = await SponsorRepository.instance.getAll();
-    final eventId = _effectiveEvent.idEvent.toString();
+    final eventId = widget.eventId.toString();
     final proposals = await ProposalRepository.instance.getByEvent(eventId);
 
     final Map<String, bool> savedMap = {};
     for (final s in sponsors) {
-      savedMap[s.idSponsor] =
-          await SponsorRepository.instance.isSponsorSaved(eventId, s.idSponsor);
+      savedMap[s.idSponsor] = await SponsorRepository.instance.isSponsorSaved(
+        eventId,
+        s.idSponsor,
+      );
     }
 
     if (mounted) {
@@ -165,10 +231,8 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     final result = await Navigator.push<KebutuhanModel>(
       context,
       MaterialPageRoute(
-        builder: (context) => EditKebutuhanScreen(
-          event: _effectiveEvent,
-          kebutuhan: item,
-        ),
+        builder: (context) =>
+            EditKebutuhanScreen(event: _effectiveEvent, kebutuhan: item),
       ),
     );
 
@@ -218,7 +282,15 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
 
     if (confirmed != true) return;
 
-    await KebutuhanRepository().delete(item.id);
+    try {
+      await KebutuhanRepository().delete(item.id);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.toString())));
+      }
+      return;
+    }
     if (!mounted) return;
     await _loadKebutuhanData();
     if (!mounted) return;
@@ -245,7 +317,11 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
       SnackBar(
         content: Row(
           children: [
-            const Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
+            const Icon(
+              Icons.check_circle_rounded,
+              color: Colors.white,
+              size: 20,
+            ),
             const SizedBox(width: 10),
             Expanded(child: Text(message)),
           ],
@@ -273,7 +349,10 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(error, textAlign: TextAlign.center),
-                      TextButton(onPressed: _loadEvent, child: const Text('Coba lagi')),
+                      TextButton(
+                        onPressed: _loadEvent,
+                        child: const Text('Coba lagi'),
+                      ),
                     ],
                   ),
                 ),
@@ -403,7 +482,11 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                   color: const Color(0xFFEFF6FF),
                   borderRadius: BorderRadius.circular(16),
                 ),
-                child: Icon(eventIcon, color: const Color(0xFF2563EB), size: 26),
+                child: Icon(
+                  eventIcon,
+                  color: const Color(0xFF2563EB),
+                  size: 26,
+                ),
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -611,7 +694,9 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
               child: Container(
                 padding: const EdgeInsets.symmetric(vertical: 10),
                 decoration: BoxDecoration(
-                  color: isSelected ? const Color(0xFF2F65F6) : Colors.transparent,
+                  color: isSelected
+                      ? const Color(0xFF2F65F6)
+                      : Colors.transparent,
                   borderRadius: BorderRadius.circular(20),
                 ),
                 alignment: Alignment.center,
@@ -766,7 +851,10 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                 ),
                 const SizedBox(width: 6),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
                   decoration: BoxDecoration(
                     color: AppColors.primaryLight,
                     borderRadius: BorderRadius.circular(6),
@@ -818,7 +906,10 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                 decoration: BoxDecoration(
                   color: const Color(0xFFEFF6FF),
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFFBFDBFE), width: 1.2),
+                  border: Border.all(
+                    color: const Color(0xFFBFDBFE),
+                    width: 1.2,
+                  ),
                 ),
                 child: const Row(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -856,7 +947,10 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
 
   Future<void> _handleToggleSaveSponsor(String sponsorId) async {
     final eventId = _effectiveEvent.idEvent.toString();
-    final isSaved = await SponsorRepository.instance.toggleSaveSponsor(eventId, sponsorId);
+    final isSaved = await SponsorRepository.instance.toggleSaveSponsor(
+      eventId,
+      sponsorId,
+    );
     if (mounted) {
       setState(() {
         _savedSponsorsMap[sponsorId] = isSaved;
@@ -871,7 +965,9 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
           ),
           duration: const Duration(seconds: 2),
           behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
         ),
       );
     }
@@ -938,7 +1034,11 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
           const SizedBox(height: 6),
           Text(
             'Kalkulasi otomatis (P1: Kategori 40 poin + P2: Audience 30 poin + P3: Kebutuhan 30 poin). Ambang tampil Skor \u2265 40.',
-            style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B), height: 1.4),
+            style: const TextStyle(
+              fontSize: 11.5,
+              color: Color(0xFF64748B),
+              height: 1.4,
+            ),
           ),
           const SizedBox(height: 14),
 
@@ -1032,13 +1132,20 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                           ),
                         ),
                         IconButton(
-                          tooltip: isSaved ? 'Hapus bookmark' : 'Simpan bookmark',
+                          tooltip: isSaved
+                              ? 'Hapus bookmark'
+                              : 'Simpan bookmark',
                           icon: Icon(
-                            isSaved ? Icons.bookmark_rounded : Icons.bookmark_outline_rounded,
-                            color: isSaved ? const Color(0xFFF59E0B) : const Color(0xFF94A3B8),
+                            isSaved
+                                ? Icons.bookmark_rounded
+                                : Icons.bookmark_outline_rounded,
+                            color: isSaved
+                                ? const Color(0xFFF59E0B)
+                                : const Color(0xFF94A3B8),
                             size: 22,
                           ),
-                          onPressed: () => _handleToggleSaveSponsor(sponsor.idSponsor),
+                          onPressed: () =>
+                              _handleToggleSaveSponsor(sponsor.idSponsor),
                         ),
                       ],
                     ),
@@ -1066,8 +1173,8 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                                 rec.score >= 75
                                     ? const Color(0xFF10B981)
                                     : (rec.score >= 50
-                                        ? const Color(0xFFF59E0B)
-                                        : const Color(0xFFEF4444)),
+                                          ? const Color(0xFFF59E0B)
+                                          : const Color(0xFFEF4444)),
                               ),
                               minHeight: 5,
                             ),
@@ -1075,7 +1182,10 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                         ),
                         const SizedBox(width: 12),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
                           decoration: BoxDecoration(
                             color: badgeColor,
                             borderRadius: BorderRadius.circular(6),
@@ -1140,11 +1250,12 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                               ),
                             ),
                             onPressed: () async {
-                              final changed = await FormProposalScreen.openForSponsor(
-                                context,
-                                event: _effectiveEvent,
-                                sponsor: sponsor,
-                              );
+                              final changed =
+                                  await FormProposalScreen.openForSponsor(
+                                    context,
+                                    event: _effectiveEvent,
+                                    sponsor: sponsor,
+                                  );
                               if (changed) {
                                 _loadModul3Data();
                               }
@@ -1285,7 +1396,11 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.description_outlined, color: AppColors.primary, size: 28),
+                      const Icon(
+                        Icons.description_outlined,
+                        color: AppColors.primary,
+                        size: 28,
+                      ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(
@@ -1302,13 +1417,19 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                             const SizedBox(height: 2),
                             Text(
                               'ID: ${p.id} • ${p.jenisKebutuhan ?? "Dana"}',
-                              style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: Color(0xFF64748B),
+                              ),
                             ),
                           ],
                         ),
                       ),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
                         decoration: BoxDecoration(
                           color: badgeColor,
                           borderRadius: BorderRadius.circular(6),
@@ -1366,12 +1487,18 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
               children: [
                 Text(
                   item.deskripsi,
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                  ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   '${item.jenis} • $valueText',
-                  style: const TextStyle(color: Color(0xFF64748B), fontSize: 11.5),
+                  style: const TextStyle(
+                    color: Color(0xFF64748B),
+                    fontSize: 11.5,
+                  ),
                 ),
               ],
             ),
@@ -1380,7 +1507,9 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
             decoration: BoxDecoration(
-              color: isTerbuka ? const Color(0xFFEFF6FF) : const Color(0xFFD1FAE5),
+              color: isTerbuka
+                  ? const Color(0xFFEFF6FF)
+                  : const Color(0xFFD1FAE5),
               borderRadius: BorderRadius.circular(6),
             ),
             child: Text(
@@ -1388,7 +1517,9 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
               style: TextStyle(
                 fontSize: 10.5,
                 fontWeight: FontWeight.bold,
-                color: isTerbuka ? const Color(0xFF2563EB) : const Color(0xFF059669),
+                color: isTerbuka
+                    ? const Color(0xFF2563EB)
+                    : const Color(0xFF059669),
               ),
             ),
           ),

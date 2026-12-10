@@ -42,7 +42,23 @@ class _ProposalScreenState extends State<ProposalScreen> {
   @override
   void initState() {
     super.initState();
+    _proposalRepo.addListener(_onRepositoryChanged);
     _loadProposals();
+  }
+
+  @override
+  void dispose() {
+    _proposalRepo.removeListener(_onRepositoryChanged);
+    super.dispose();
+  }
+
+  void _onRepositoryChanged() {
+    if (mounted) {
+      setState(() {
+        _proposals = _proposalRepo.currentItems;
+        _isLoading = false;
+      });
+    }
   }
 
   Future<void> _loadProposals() async {

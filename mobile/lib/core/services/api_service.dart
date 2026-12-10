@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+
 import 'package:http/http.dart' as http;
+
 import '../constants/api_constants.dart';
 import '../../models/event_model.dart';
 import '../../models/kebutuhan_model.dart';
@@ -10,12 +12,19 @@ import '../../models/proposal_model.dart';
 import '../../models/reference_data_model.dart';
 import '../../models/user_model.dart';
 import 'auth_storage.dart';
+import '../../services/notification_service.dart';
+import 'event_cache_scope.dart';
 
 class ApiFailure implements Exception {
   final String message;
   final int? statusCode;
+  final bool isStaleSession;
 
-  const ApiFailure(this.message, {this.statusCode});
+  const ApiFailure(
+    this.message, {
+    this.statusCode,
+    this.isStaleSession = false,
+  });
 
   @override
   String toString() => message;
@@ -23,6 +32,25 @@ class ApiFailure implements Exception {
 
 class ApiService {
   static const Duration _timeout = Duration(seconds: 8);
+
+  static Future<void> _persistAuth(String token, UserModel user) async {
+    await AuthStorage.saveToken(token);
+    final epoch = AuthStorage.sessionEpoch;
+    if (!AuthStorage.isCurrentSession(epoch: epoch, token: token)) {
+      throw StateError('Sesi telah berganti. Silakan masuk kembali.');
+    }
+    try {
+      await AuthStorage.saveUser(user);
+    } catch (_) {
+      if (AuthStorage.isCurrentSession(epoch: epoch, token: token)) {
+        await AuthStorage.clear();
+      }
+      rethrow;
+    }
+    if (!AuthStorage.isCurrentSession(epoch: epoch, token: token)) {
+      throw StateError('Sesi telah berganti. Silakan masuk kembali.');
+    }
+  }
 
   // Helper Headers dengan Bearer Token
   static Future<Map<String, String>> _getHeaders({bool withAuth = true}) async {
@@ -56,12 +84,15 @@ class ApiService {
       final url = Uri.parse(urlString);
       final headers = await _getHeaders(withAuth: true);
       final requestToken = AuthStorage.cachedToken;
+      final requestEpoch = AuthStorage.sessionEpoch;
       final encodedBody = body != null ? jsonEncode(body) : null;
 
       late http.Response response;
       switch (method) {
         case 'GET':
-          response = await httpClient.get(url, headers: headers).timeout(_timeout);
+          response = await httpClient
+              .get(url, headers: headers)
+              .timeout(_timeout);
           break;
         case 'POST':
           response = await httpClient
@@ -79,16 +110,25 @@ class ApiService {
               .timeout(_timeout);
           break;
         case 'DELETE':
-          response =
-              await httpClient.delete(url, headers: headers).timeout(_timeout);
+          response = await httpClient
+              .delete(url, headers: headers)
+              .timeout(_timeout);
           break;
         default:
           throw UnsupportedError('HTTP method $method tidak didukung.');
       }
 
+      if (AuthStorage.sessionEpoch != requestEpoch ||
+          AuthStorage.cachedToken != requestToken) {
+        throw const ApiFailure(
+          'Sesi telah berganti, respons lama diabaikan.',
+          isStaleSession: true,
+        );
+      }
+
       if (response.statusCode == 401) {
         if (requestToken != null) {
-          AuthStorage.reportExpired(requestToken);
+          AuthStorage.reportExpired(requestToken, epoch: requestEpoch);
         }
         throw const ApiFailure(
           'Sesi telah berakhir. Silakan masuk kembali.',
@@ -112,9 +152,13 @@ class ApiService {
     } on ApiFailure {
       rethrow;
     } on http.ClientException {
-      throw const ApiFailure('Server tidak dapat dihubungi. Periksa koneksi Anda.');
+      throw const ApiFailure(
+        'Server tidak dapat dihubungi. Periksa koneksi Anda.',
+      );
     } on SocketException {
-      throw const ApiFailure('Server tidak dapat dihubungi. Periksa koneksi Anda.');
+      throw const ApiFailure(
+        'Server tidak dapat dihubungi. Periksa koneksi Anda.',
+      );
     } on TimeoutException {
       throw const ApiFailure('Waktu koneksi habis. Silakan coba lagi.');
     } on FormatException {
@@ -134,7 +178,8 @@ class ApiService {
     http.Client? client,
   }) async {
     final docPath = proposal.fileDokumen?.trim();
-    final hasLocalPdf = client == null &&
+    final hasLocalPdf =
+        client == null &&
         docPath != null &&
         docPath.toLowerCase().endsWith('.pdf') &&
         File(docPath).existsSync();
@@ -150,9 +195,10 @@ class ApiService {
     }
 
     final httpClient = http.Client();
-    final requestToken = AuthStorage.cachedToken;
     try {
       final headers = await _getHeaders(withAuth: true);
+      final requestToken = AuthStorage.cachedToken;
+      final requestEpoch = AuthStorage.sessionEpoch;
       headers.remove('Content-Type');
       final request = http.MultipartRequest(method, Uri.parse(urlString))
         ..headers.addAll(headers)
@@ -169,14 +215,26 @@ class ApiService {
       if (proposal.jenisKebutuhan != null) {
         request.fields['jenis_kebutuhan'] = proposal.jenisKebutuhan!;
       }
-      request.files.add(await http.MultipartFile.fromPath('proposal_file', docPath));
+      request.files.add(
+        await http.MultipartFile.fromPath('proposal_file', docPath),
+      );
 
       final response = await http.Response.fromStream(
         await httpClient.send(request),
       ).timeout(const Duration(seconds: 60));
 
+      if (AuthStorage.sessionEpoch != requestEpoch ||
+          AuthStorage.cachedToken != requestToken) {
+        throw const ApiFailure(
+          'Sesi telah berganti, respons lama diabaikan.',
+          isStaleSession: true,
+        );
+      }
+
       if (response.statusCode == 401) {
-        if (requestToken != null) AuthStorage.reportExpired(requestToken);
+        if (requestToken != null) {
+          AuthStorage.reportExpired(requestToken, epoch: requestEpoch);
+        }
         throw const ApiFailure(
           'Sesi telah berakhir. Silakan masuk kembali.',
           statusCode: 401,
@@ -196,9 +254,13 @@ class ApiService {
     } on ApiFailure {
       rethrow;
     } on http.ClientException {
-      throw const ApiFailure('Server tidak dapat dihubungi. Periksa koneksi Anda.');
+      throw const ApiFailure(
+        'Server tidak dapat dihubungi. Periksa koneksi Anda.',
+      );
     } on SocketException {
-      throw const ApiFailure('Server tidak dapat dihubungi. Periksa koneksi Anda.');
+      throw const ApiFailure(
+        'Server tidak dapat dihubungi. Periksa koneksi Anda.',
+      );
     } on TimeoutException {
       throw const ApiFailure('Waktu koneksi habis. Silakan coba lagi.');
     } on FormatException {
@@ -213,45 +275,70 @@ class ApiService {
     required String nama,
     required String email,
     required String password,
+    String? confirmPassword,
+    String? nim,
+    String? programStudi,
   }) async {
+    final authEpoch = AuthStorage.sessionEpoch;
     try {
       final url = Uri.parse(ApiConstants.register);
       final headers = await _getHeaders(withAuth: false);
-      final body = jsonEncode({
-        'nama': nama,
-        'email': email,
+      final payload = <String, dynamic>{
+        'nama': nama.trim(),
+        'email': email.trim().toLowerCase(),
         'password': password,
-      });
+      };
+      if (confirmPassword != null) {
+        payload['confirm_password'] = confirmPassword;
+      }
+      if (nim != null && nim.trim().isNotEmpty) {
+        payload['nim'] = nim.trim();
+      }
+      if (programStudi != null && programStudi.trim().isNotEmpty) {
+        payload['program_studi'] = programStudi.trim();
+      }
+      final body = jsonEncode(payload);
 
-      final response = await http.post(url, headers: headers, body: body).timeout(_timeout);
+      final response = await http
+          .post(url, headers: headers, body: body)
+          .timeout(_timeout);
       final data = jsonDecode(response.body);
 
       if (response.statusCode == 201 && data['success'] == true) {
+        if (authEpoch != AuthStorage.sessionEpoch) {
+          return {
+            'success': false,
+            'message': 'Sesi telah berganti. Silakan masuk kembali.',
+          };
+        }
         final token = data['token'] as String;
-        final user = UserModel.fromJson(data['user']);
-        await AuthStorage.saveToken(token);
-        await AuthStorage.saveUser(user);
+        final user = UserModel.fromJson(data['user'] as Map<String, dynamic>);
+        await _persistAuth(token, user);
         return {'success': true, 'user': user, 'token': token};
       } else {
         return {
           'success': false,
+          'statusCode': response.statusCode,
           'message': data['message'] ?? 'Gagal mendaftar akun.',
         };
       }
     } on http.ClientException {
       return {
         'success': false,
-        'message': 'Tidak dapat terhubung ke server backend (${ApiConstants.baseUrl}). Pastikan backend aktif dan periksa Pengaturan Server.'
+        'message':
+            'Tidak dapat terhubung ke server backend (${ApiConstants.baseUrl}). Pastikan backend aktif dan periksa Pengaturan Server.',
       };
     } on SocketException {
       return {
         'success': false,
-        'message': 'Tidak dapat terhubung ke server backend (${ApiConstants.baseUrl}). Pastikan backend aktif.'
+        'message':
+            'Tidak dapat terhubung ke server backend (${ApiConstants.baseUrl}). Pastikan backend aktif.',
       };
     } on TimeoutException {
       return {
         'success': false,
-        'message': 'Koneksi ke backend timeout (${ApiConstants.baseUrl}). Pastikan IP server benar.'
+        'message':
+            'Koneksi ke backend timeout (${ApiConstants.baseUrl}). Pastikan IP server benar.',
       };
     } catch (e) {
       return {'success': false, 'message': 'Terjadi kesalahan: $e'};
@@ -263,22 +350,27 @@ class ApiService {
     required String email,
     required String password,
   }) async {
+    final authEpoch = AuthStorage.sessionEpoch;
     try {
       final url = Uri.parse(ApiConstants.login);
       final headers = await _getHeaders(withAuth: false);
-      final body = jsonEncode({
-        'email': email,
-        'password': password,
-      });
+      final body = jsonEncode({'email': email, 'password': password});
 
-      final response = await http.post(url, headers: headers, body: body).timeout(_timeout);
+      final response = await http
+          .post(url, headers: headers, body: body)
+          .timeout(_timeout);
       final data = jsonDecode(response.body);
 
       if (response.statusCode == 200 && data['success'] == true) {
+        if (authEpoch != AuthStorage.sessionEpoch) {
+          return {
+            'success': false,
+            'message': 'Sesi telah berganti. Silakan masuk kembali.',
+          };
+        }
         final token = data['token'] as String;
         final user = UserModel.fromJson(data['user']);
-        await AuthStorage.saveToken(token);
-        await AuthStorage.saveUser(user);
+        await _persistAuth(token, user);
         return {'success': true, 'user': user, 'token': token};
       } else {
         return {
@@ -289,17 +381,20 @@ class ApiService {
     } on http.ClientException {
       return {
         'success': false,
-        'message': 'Tidak dapat terhubung ke server backend (${ApiConstants.baseUrl}). Pastikan backend aktif dan periksa Pengaturan Server.'
+        'message':
+            'Tidak dapat terhubung ke server backend (${ApiConstants.baseUrl}). Pastikan backend aktif dan periksa Pengaturan Server.',
       };
     } on SocketException {
       return {
         'success': false,
-        'message': 'Tidak dapat terhubung ke server backend (${ApiConstants.baseUrl}). Pastikan backend aktif.'
+        'message':
+            'Tidak dapat terhubung ke server backend (${ApiConstants.baseUrl}). Pastikan backend aktif.',
       };
     } on TimeoutException {
       return {
         'success': false,
-        'message': 'Koneksi ke backend timeout (${ApiConstants.baseUrl}). Pastikan IP server benar.'
+        'message':
+            'Koneksi ke backend timeout (${ApiConstants.baseUrl}). Pastikan IP server benar.',
       };
     } catch (e) {
       return {'success': false, 'message': 'Terjadi kesalahan: $e'};
@@ -314,11 +409,20 @@ class ApiService {
   }) async {
     final headers = await _getHeaders(withAuth: withAuth);
     final requestToken = AuthStorage.cachedToken;
+    final requestEpoch = AuthStorage.sessionEpoch;
     try {
       final response = await request(headers).timeout(timeout);
+      if (withAuth &&
+          (AuthStorage.sessionEpoch != requestEpoch ||
+              AuthStorage.cachedToken != requestToken)) {
+        throw const ApiFailure(
+          'Sesi telah berganti, respons lama diabaikan.',
+          isStaleSession: true,
+        );
+      }
       if (response.statusCode == 401) {
         if (withAuth && notifyOnUnauthorized && requestToken != null) {
-          AuthStorage.reportExpired(requestToken);
+          AuthStorage.reportExpired(requestToken, epoch: requestEpoch);
         }
         throw const ApiFailure(
           'Sesi telah berakhir. Silakan masuk kembali.',
@@ -345,9 +449,13 @@ class ApiService {
     } on TimeoutException {
       throw const ApiFailure('Waktu koneksi habis. Silakan coba lagi.');
     } on http.ClientException {
-      throw const ApiFailure('Server tidak dapat dihubungi. Periksa koneksi Anda.');
+      throw const ApiFailure(
+        'Server tidak dapat dihubungi. Periksa koneksi Anda.',
+      );
     } on SocketException {
-      throw const ApiFailure('Server tidak dapat dihubungi. Periksa koneksi Anda.');
+      throw const ApiFailure(
+        'Server tidak dapat dihubungi. Periksa koneksi Anda.',
+      );
     } on FormatException {
       throw const ApiFailure('Respons server tidak valid.');
     }
@@ -363,7 +471,8 @@ class ApiService {
 
   static Future<ReferenceDataModel> getReferenceData() async {
     final result = await _send(
-      (headers) => http.get(Uri.parse(ApiConstants.referenceData), headers: headers),
+      (headers) =>
+          http.get(Uri.parse(ApiConstants.referenceData), headers: headers),
       withAuth: false,
     );
     return ReferenceDataModel.fromJson(result['data'] as Map<String, dynamic>);
@@ -381,7 +490,8 @@ class ApiService {
 
   static Future<EventModel> getEvent(int id) async {
     final data = await _send(
-      (headers) => http.get(Uri.parse('${ApiConstants.events}/$id'), headers: headers),
+      (headers) =>
+          http.get(Uri.parse('${ApiConstants.events}/$id'), headers: headers),
     );
     return EventModel.fromJson(data['data'] as Map<String, dynamic>);
   }
@@ -421,7 +531,7 @@ class ApiService {
           }),
         ),
       );
-      return EventModel.fromJson(data['data'] as Map<String, dynamic>);
+      return _confirmedEvent(data['data'] as Map<String, dynamic>);
     }
 
     final client = http.Client();
@@ -434,17 +544,19 @@ class ApiService {
           ..fields.addAll(fields)
           ..fields['target_audiences'] = jsonEncode(targetAudiences)
           ..fields['estimasi_peserta'] = estimasiPeserta.toString()
-          ..files.add(http.MultipartFile.fromBytes(
-            'poster_file',
-            posterPhoto.bytes,
-            filename: posterPhoto.name,
-          ));
+          ..files.add(
+            http.MultipartFile.fromBytes(
+              'poster_file',
+              posterPhoto.bytes,
+              filename: posterPhoto.name,
+            ),
+          );
         return http.Response.fromStream(await client.send(request));
       }, timeout: const Duration(seconds: 60));
     } finally {
       client.close();
     }
-    return EventModel.fromJson(data['data'] as Map<String, dynamic>);
+    return _confirmedEvent(data['data'] as Map<String, dynamic>);
   }
 
   static Future<EventModel> updateEvent({
@@ -458,31 +570,89 @@ class ApiService {
     String? lokasi,
     int? estimasiPeserta,
     String? status,
+    String? posterEvent,
+    bool removePoster = false,
+    ({Uint8List bytes, String name})? posterPhoto,
   }) async {
+    if ((removePoster && (posterPhoto != null || posterEvent != null)) ||
+        (posterPhoto != null && posterEvent != null)) {
+      throw const ApiFailure('Pilih satu perubahan poster.');
+    }
+    final payload = <String, dynamic>{
+      'judul': ?judul,
+      'deskripsi': ?deskripsi,
+      'kategori': ?kategori,
+      'target_audiences': ?targetAudiences,
+      'tanggal_mulai': ?tanggalMulai,
+      'tanggal_selesai': ?tanggalSelesai,
+      'lokasi': ?lokasi,
+      'estimasi_peserta': ?estimasiPeserta,
+      'status': ?status,
+      if (removePoster) 'poster_event': null,
+      if (posterEvent != null) 'poster_event': posterEvent.trim(),
+    };
+    if (posterPhoto != null) {
+      final client = http.Client();
+      try {
+        final data = await _send((headers) async {
+          headers.remove('Content-Type');
+          final request = http.MultipartRequest(
+            'PUT',
+            Uri.parse('${ApiConstants.events}/$idEvent'),
+          )..headers.addAll(headers);
+          for (final entry in payload.entries) {
+            request.fields[entry.key] = entry.value is List
+                ? jsonEncode(entry.value)
+                : entry.value.toString();
+          }
+          request.files.add(
+            http.MultipartFile.fromBytes(
+              'poster_file',
+              posterPhoto.bytes,
+              filename: posterPhoto.name,
+            ),
+          );
+          return http.Response.fromStream(await client.send(request));
+        }, timeout: const Duration(seconds: 60));
+        return await _confirmedEvent(data['data'] as Map<String, dynamic>);
+      } finally {
+        client.close();
+      }
+    }
     final data = await _send(
       (headers) => http.put(
         Uri.parse('${ApiConstants.events}/$idEvent'),
         headers: headers,
-        body: jsonEncode({
-          'judul': ?judul,
-          'deskripsi': ?deskripsi,
-          'kategori': ?kategori,
-          'target_audiences': ?targetAudiences,
-          'tanggal_mulai': ?tanggalMulai,
-          'tanggal_selesai': ?tanggalSelesai,
-          'lokasi': ?lokasi,
-          'estimasi_peserta': ?estimasiPeserta,
-          'status': ?status,
-        }),
+        body: jsonEncode(payload),
       ),
     );
-    return EventModel.fromJson(data['data'] as Map<String, dynamic>);
+    return _confirmedEvent(data['data'] as Map<String, dynamic>);
   }
 
-  static Future<void> deleteEvent(int id) async {
-    await _send(
-      (headers) => http.delete(Uri.parse('${ApiConstants.events}/$id'), headers: headers),
+  static Future<EventModel> _confirmedEvent(Map<String, dynamic> data) async {
+    final event = EventModel.fromJson(data);
+    await NotificationService.instance.onEventsConfirmed([
+      event,
+    ], completeSnapshot: false);
+    return event;
+  }
+
+  static Future<String> deleteEvent(int id) async {
+    final response = await _send(
+      (headers) => http.delete(
+        Uri.parse('${ApiConstants.events}/$id'),
+        headers: headers,
+      ),
     );
+    final data = response['data'];
+    final disposition =
+        data is Map<String, dynamic> &&
+            data['disposition']?.toString() == 'archived'
+        ? 'archived'
+        : 'deleted';
+    EventCacheScope.deleted('$id');
+    await NotificationService.instance.onEventDeleted(id);
+    return disposition;
   }
 
   // 7. Modul 2 - Kebutuhan Sponsorship: GET /api/kebutuhan?id_event=...
@@ -532,10 +702,7 @@ class ApiService {
   }
 
   // 10. Modul 2 - Kebutuhan Sponsorship: DELETE /api/kebutuhan/:id
-  static Future<void> deleteKebutuhan(
-    String id, {
-    http.Client? client,
-  }) async {
+  static Future<void> deleteKebutuhan(String id, {http.Client? client}) async {
     await _sendModul2Request(
       method: 'DELETE',
       urlString: '${ApiConstants.kebutuhan}/$id',
@@ -613,10 +780,7 @@ class ApiService {
   }
 
   // 16. Modul 2 - Proposals: DELETE /api/proposals/:id
-  static Future<void> deleteProposal(
-    String id, {
-    http.Client? client,
-  }) async {
+  static Future<void> deleteProposal(String id, {http.Client? client}) async {
     await _sendModul2Request(
       method: 'DELETE',
       urlString: '${ApiConstants.proposals}/$id',

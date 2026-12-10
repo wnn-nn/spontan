@@ -47,7 +47,8 @@ class _FormKebutuhanScreenState extends State<FormKebutuhanScreen> {
     super.initState();
     final existing = widget.existingKebutuhan;
     if (existing != null) {
-      _selectedJenis = AppConstants.jenisKebutuhanOptions.contains(existing.jenis)
+      _selectedJenis =
+          AppConstants.jenisKebutuhanOptions.contains(existing.jenis)
           ? existing.jenis
           : AppConstants.jenisKebutuhanLainnya;
       _deskripsiController.text = existing.deskripsi;
@@ -152,16 +153,14 @@ class _FormKebutuhanScreenState extends State<FormKebutuhanScreen> {
         status: existing?.status ?? AppConstants.statusKebutuhanTerbuka,
       );
 
-      if (_isEditMode) {
-        await _repository.update(kebutuhan);
-      } else {
-        await _repository.add(kebutuhan);
-      }
+      final saved = _isEditMode
+          ? await _repository.update(kebutuhan)
+          : await _repository.add(kebutuhan);
 
       if (!mounted) return;
 
       // Kembalikan hasil ke layar pemanggil
-      Navigator.pop(context, kebutuhan);
+      Navigator.pop(context, saved);
     } catch (e) {
       if (!mounted) return;
       setState(() => _isSaving = false);
@@ -169,14 +168,20 @@ class _FormKebutuhanScreenState extends State<FormKebutuhanScreen> {
         SnackBar(
           content: Row(
             children: [
-              const Icon(Icons.error_outline_rounded, color: Colors.white, size: 20),
+              const Icon(
+                Icons.error_outline_rounded,
+                color: Colors.white,
+                size: 20,
+              ),
               const SizedBox(width: 10),
               Expanded(child: Text('Gagal menyimpan: ${e.toString()}')),
             ],
           ),
           backgroundColor: AppColors.error,
           behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
         ),
       );
     }
@@ -291,7 +296,11 @@ class _FormKebutuhanScreenState extends State<FormKebutuhanScreen> {
       ),
       child: Row(
         children: [
-          const Icon(Icons.event_note_rounded, size: 18, color: AppColors.primary),
+          const Icon(
+            Icons.event_note_rounded,
+            size: 18,
+            color: AppColors.primary,
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -388,10 +397,7 @@ class _FormKebutuhanScreenState extends State<FormKebutuhanScreen> {
                 padding: const EdgeInsets.only(left: 4),
                 child: Text(
                   field.errorText!,
-                  style: const TextStyle(
-                    color: AppColors.error,
-                    fontSize: 12,
-                  ),
+                  style: const TextStyle(color: AppColors.error, fontSize: 12),
                 ),
               ),
             ],
@@ -455,9 +461,7 @@ class _FormKebutuhanScreenState extends State<FormKebutuhanScreen> {
       enabled: !_isSaving,
       keyboardType: TextInputType.number,
       autovalidateMode: AutovalidateMode.onUserInteraction,
-      inputFormatters: [
-        FilteringTextInputFormatter.digitsOnly,
-      ],
+      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
       validator: _validateNilai,
       style: const TextStyle(
         fontSize: 14,
@@ -479,7 +483,10 @@ class _FormKebutuhanScreenState extends State<FormKebutuhanScreen> {
         ),
         filled: true,
         fillColor: AppColors.surface,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 14,
+        ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
           borderSide: const BorderSide(color: AppColors.border),

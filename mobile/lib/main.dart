@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import 'core/constants/api_constants.dart';
 import 'core/constants/app_colors.dart';
 import 'core/services/auth_storage.dart';
@@ -10,12 +11,18 @@ import 'screens/login_screen.dart';
 import 'screens/session_start_screen.dart';
 import 'services/notification_service.dart';
 
-void main() async {
+void main() => bootstrap();
+
+Future<void> bootstrap({bool initializeMessaging = true}) async {
   WidgetsFlutterBinding.ensureInitialized();
 
   // Inisialisasi Firebase & layanan notifikasi FCM (khusus Android saat runtime)
-  await NotificationService.instance.init();
-  
+  if (initializeMessaging) {
+    await NotificationService.instance.init();
+  } else {
+    await NotificationService.instance.initializeLocalDevice();
+  }
+
   // Deteksi dan inisialisasi URL API backend
   await ApiConstants.init();
 

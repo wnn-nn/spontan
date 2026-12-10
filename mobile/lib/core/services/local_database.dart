@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
@@ -17,7 +18,7 @@ class LocalDatabase {
   static final LocalDatabase instance = LocalDatabase._internal();
 
   static const String dbName = 'spontan_local.db';
-  static const int dbVersion = 1;
+  static const int dbVersion = 3;
 
   static const String tableKebutuhan = 'kebutuhan_local';
   static const String tableKebutuhanSeeded = 'kebutuhan_seeded_events';
@@ -60,6 +61,7 @@ class LocalDatabase {
         dbPath,
         version: dbVersion,
         onCreate: _onCreate,
+        onUpgrade: upgradeSchema,
       );
       completer.complete(true);
       return true;
@@ -68,6 +70,26 @@ class LocalDatabase {
       _initCompleter = null;
       completer.complete(false);
       return false;
+    }
+  }
+
+  static Future<void> upgradeSchema(
+    Database db,
+    int oldVersion,
+    int newVersion,
+  ) async {
+    if (oldVersion < 2) {
+      await db.execute(
+        'ALTER TABLE $tableNotifications ADD COLUMN event_id TEXT',
+      );
+      await db.execute(
+        'ALTER TABLE $tableNotifications ADD COLUMN event_unavailable INTEGER NOT NULL DEFAULT 0',
+      );
+    }
+    if (oldVersion < 3) {
+      await db.execute(
+        'ALTER TABLE $tableNotifications ADD COLUMN metadata_json TEXT',
+      );
     }
   }
 
@@ -112,7 +134,10 @@ class LocalDatabase {
         message TEXT NOT NULL,
         time_label TEXT NOT NULL,
         type TEXT NOT NULL,
-        is_unread INTEGER NOT NULL
+        is_unread INTEGER NOT NULL,
+        event_id TEXT,
+        event_unavailable INTEGER NOT NULL DEFAULT 0,
+        metadata_json TEXT
       )
     ''');
     await db.execute('''
@@ -142,11 +167,10 @@ class LocalDatabase {
   Future<void> saveOwnerUserId(String userId) async {
     final db = _db;
     if (db == null) return;
-    await db.insert(
-      tableSessionMeta,
-      {'meta_key': metaOwnerUserId, 'meta_value': userId},
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await db.insert(tableSessionMeta, {
+      'meta_key': metaOwnerUserId,
+      'meta_value': userId,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   Future<void> clearOwnerUserId() async {
@@ -195,11 +219,9 @@ class LocalDatabase {
       }
       await txn.delete(tableKebutuhanSeeded);
       for (final eventId in seededEventIds) {
-        await txn.insert(
-          tableKebutuhanSeeded,
-          {'event_id': eventId},
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
+        await txn.insert(tableKebutuhanSeeded, {
+          'event_id': eventId,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
       }
     });
   }
@@ -252,11 +274,14 @@ class LocalDatabase {
     return rows
         .map(
           (row) => <String, dynamic>{
+            ..._notificationMetadata(row['metadata_json']),
             'title': row['title']?.toString() ?? '',
             'message': row['message']?.toString() ?? '',
             'time': row['time_label']?.toString() ?? 'Baru saja',
             'type': row['type']?.toString() ?? 'matching',
             'isUnread': (row['is_unread'] as int? ?? 0) == 1,
+            'event_id': row['event_id']?.toString(),
+            'event_unavailable': (row['event_unavailable'] as int? ?? 0) == 1,
           },
         )
         .toList();
@@ -274,6 +299,9 @@ class LocalDatabase {
           'time_label': item['time']?.toString() ?? 'Baru saja',
           'type': item['type']?.toString() ?? 'matching',
           'is_unread': (item['isUnread'] as bool? ?? false) ? 1 : 0,
+          'event_id': (item['event_id'] ?? item['eventId'])?.toString(),
+          'event_unavailable': item['event_unavailable'] == true ? 1 : 0,
+          'metadata_json': jsonEncode(item),
         });
       }
     });
@@ -283,5 +311,72 @@ class LocalDatabase {
     final db = _db;
     if (db == null) return;
     await db.delete(tableNotifications);
+  }
+
+  Future<String?> loadEventNotificationState() async {
+    final rows = await _db?.query(
+      tableSessionMeta,
+      where: 'meta_key = ?',
+      whereArgs: ['event_notification_state'],
+      limit: 1,
+    );
+    return rows == null || rows.isEmpty
+        ? null
+        : rows.first['meta_value']?.toString();
+  }
+
+  Future<void> saveEventNotificationState(String? raw) async {
+    if (raw == null) {
+      await _db?.delete(
+        tableSessionMeta,
+        where: 'meta_key = ?',
+        whereArgs: ['event_notification_state'],
+      );
+    } else {
+      await _db?.insert(tableSessionMeta, {
+        'meta_key': 'event_notification_state',
+        'meta_value': raw,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+    }
+  }
+
+  Future<void> queueNotificationHint(Map<String, dynamic> payload) async {
+    final owner = payload['ownerId']?.toString();
+    if (owner == null || owner != await getOwnerUserId()) return;
+    final key =
+        'notification_inbox:$owner:${payload['type']}:${payload['eventId'] ?? payload['proposalId']}';
+    await _db?.insert(tableSessionMeta, {
+      'meta_key': key,
+      'meta_value': jsonEncode(payload),
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<List<Map<String, dynamic>>> notificationHints(String owner) async {
+    final rows = await _db?.query(
+      tableSessionMeta,
+      where: 'meta_key LIKE ?',
+      whereArgs: ['notification_inbox:$owner:%'],
+    );
+    return [
+      for (final row in rows ?? <Map<String, Object?>>[])
+        _notificationMetadata(row['meta_value']),
+    ];
+  }
+
+  Future<void> clearNotificationHints() async {
+    await _db?.delete(
+      tableSessionMeta,
+      where: 'meta_key LIKE ?',
+      whereArgs: ['notification_inbox:%'],
+    );
+  }
+
+  static Map<String, dynamic> _notificationMetadata(Object? value) {
+    if (value is! String) return {};
+    try {
+      return Map<String, dynamic>.from(jsonDecode(value) as Map);
+    } catch (_) {
+      return {};
+    }
   }
 }

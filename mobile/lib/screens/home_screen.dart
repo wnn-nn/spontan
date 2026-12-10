@@ -4,10 +4,16 @@ import 'package:flutter/material.dart';
 
 import '../core/constants/app_colors.dart';
 import '../core/services/event_store.dart';
+import '../core/utils/matching_calculator.dart';
 import '../core/widgets/event_list_feedback.dart';
 import '../core/services/auth_storage.dart';
+import '../models/app_constants.dart';
 import '../models/event_model.dart';
+import '../models/kebutuhan_model.dart';
+import '../models/matching_score_model.dart';
+import '../models/sponsor_model.dart';
 import '../models/user_model.dart';
+import '../repositories/proposal_repository.dart';
 import '../repositories/sponsor_repository.dart';
 import 'create_event_screen.dart';
 import 'event_detail_screen.dart';
@@ -27,16 +33,51 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   UserModel? _currentUser;
   String _selectedSponsorFilter = 'Semua';
+  List<SponsorModel> _allSponsors = const [];
 
   @override
   void initState() {
     super.initState();
-    _loadUser();
+    _currentUser = AuthStorage.currentUser.value;
+    AuthStorage.currentUser.addListener(_onAuthUserChanged);
+    if (_currentUser == null) {
+      _loadUser();
+    }
+    unawaited(_loadSponsors());
+  }
+
+  Future<void> _loadSponsors() async {
+    final sponsors = await SponsorRepository.instance.getAll();
+    if (mounted) {
+      setState(() => _allSponsors = sponsors);
+    }
+  }
+
+  @override
+  void dispose() {
+    AuthStorage.currentUser.removeListener(_onAuthUserChanged);
+    super.dispose();
+  }
+
+  void _onAuthUserChanged() {
+    if (mounted) {
+      setState(() => _currentUser = AuthStorage.currentUser.value);
+    }
   }
 
   Future<void> _loadUser() async {
     final user = await AuthStorage.getUser();
     if (mounted) setState(() => _currentUser = user);
+  }
+
+  Future<void> _handleHomeRefresh() async {
+    final token = AuthStorage.cachedToken;
+    await Future.wait([
+      widget.events.refresh(),
+      if (token != null && token.isNotEmpty)
+        ProposalRepository.instance.refreshProposalStatuses(),
+      SponsorRepository.instance.refreshSavedSponsors(),
+    ]);
   }
 
   Future<void> _navigateToCreateEvent() async {
@@ -65,7 +106,7 @@ class _HomeScreenState extends State<HomeScreen> {
       backgroundColor: const Color(0xFFF8FAFC),
       body: SafeArea(
         child: RefreshIndicator(
-          onRefresh: widget.events.refresh,
+          onRefresh: _handleHomeRefresh,
           color: const Color(0xFF2563EB),
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
@@ -81,8 +122,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 _buildGreeting(userName),
                 const SizedBox(height: 20),
 
-                // 3. PROPOSAL AKTIF CARD (Kotak Putih, "3 Proposal Aktif", 4 Kolom Status)
-                _buildProposalAktifCard(),
+                // 3. PROPOSAL AKTIF CARD (Reaktif ke ProposalRepository akun aktif, tanpa angka dummy)
+                ListenableBuilder(
+                  listenable: ProposalRepository.instance,
+                  builder: (context, _) => _buildProposalAktifCard(),
+                ),
                 const SizedBox(height: 26),
 
                 // 4. EVENT SAYA (Header + "Lihat semua" + Kartu Horizontal)
@@ -92,8 +136,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 const SizedBox(height: 26),
 
-                // 5. REKOMENDASI SPONSOR (Filter Pills + List Sponsor A, B, C)
-                _buildRekomendasiSponsorSection(),
+                // 5. REKOMENDASI SPONSOR (Reaktif ke EventStore + MatchingCalculator, tanpa skor dummy)
+                ListenableBuilder(
+                  listenable: widget.events,
+                  builder: (context, _) => _buildRekomendasiSponsorSection(),
+                ),
                 const SizedBox(height: 24),
               ],
             ),
@@ -180,9 +227,34 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // 3. Proposal Aktif Card
+  // 3. Proposal Aktif Card (Reaktif ke ProposalRepository — Task P2.4)
   Widget _buildProposalAktifCard() {
+    final repo = ProposalRepository.instance;
+    final items = repo.currentItems;
+    final isInitialLoading = repo.isSyncing && items.isEmpty;
+
+    int countByStatus(String target) =>
+        items.where((p) => p.status.toLowerCase() == target.toLowerCase()).length;
+
+    final draftCount = countByStatus(AppConstants.statusProposalDraft);
+    final pendingCount = countByStatus(AppConstants.statusProposalPending);
+    final acceptedCount = countByStatus(AppConstants.statusProposalAccepted);
+    final rejectedCount = countByStatus(AppConstants.statusProposalRejected);
+    final activeCount = pendingCount + acceptedCount;
+
+    String subtitleText;
+    if (isInitialLoading) {
+      subtitleText = 'Memuat ringkasan proposal akun...';
+    } else if (items.isEmpty) {
+      subtitleText = 'Belum ada pengajuan proposal';
+    } else if (repo.lastSyncUsedFallback) {
+      subtitleText = 'Total ${items.length} riwayat (data tersimpan terakhir)';
+    } else {
+      subtitleText = 'Total ${items.length} riwayat pengajuan';
+    }
+
     return Container(
+      key: const ValueKey('home-proposal-summary-card'),
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
       decoration: BoxDecoration(
@@ -199,50 +271,105 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       child: Column(
         children: [
-          // Baris Atas: [3] Proposal Aktif
-          Row(
-            children: [
-              Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEFF6FF),
-                  borderRadius: BorderRadius.circular(16),
+          InkWell(
+            onTap: () => widget.onNavigateToTab?.call(2),
+            borderRadius: BorderRadius.circular(16),
+            child: Row(
+              children: [
+                Container(
+                  width: 52,
+                  height: 52,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEFF6FF),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  alignment: Alignment.center,
+                  child: isInitialLoading
+                      ? const SizedBox(
+                          key: ValueKey('home-proposal-syncing'),
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.4,
+                            color: Color(0xFF2563EB),
+                          ),
+                        )
+                      : Text(
+                          '$activeCount',
+                          key: const ValueKey('home-active-proposal-count'),
+                          style: const TextStyle(
+                            fontSize: 30,
+                            fontWeight: FontWeight.w900,
+                            color: Color(0xFF2563EB),
+                            height: 1.0,
+                          ),
+                        ),
                 ),
-                alignment: Alignment.center,
-                child: const Text(
-                  '3',
-                  style: TextStyle(
-                    fontSize: 32,
-                    fontWeight: FontWeight.w900,
-                    color: Color(0xFF2563EB),
-                    height: 1.0,
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Proposal Aktif',
+                        style: TextStyle(
+                          fontSize: 19,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF0F172A),
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitleText,
+                        key: const ValueKey('home-proposal-subtitle'),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Color(0xFF64748B),
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ),
-              const SizedBox(width: 14),
-              const Text(
-                'Proposal Aktif',
-                style: TextStyle(
-                  fontSize: 19,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF0F172A),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  color: Color(0xFF94A3B8),
+                  size: 20,
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           const SizedBox(height: 18),
           const Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9)),
           const SizedBox(height: 18),
 
-          // Baris Bawah: 1 Draft, 1 Pending, 2 Accepted, 1 Rejected
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
-              _buildMetricColumn('1', 'Draft', const Color(0xFF0F172A), const Color(0xFF64748B)),
-              _buildMetricColumn('1', 'Pending', const Color(0xFFD97706), const Color(0xFFD97706)),
-              _buildMetricColumn('2', 'Accepted', const Color(0xFF16A34A), const Color(0xFF16A34A)),
-              _buildMetricColumn('1', 'Rejected', const Color(0xFFDC2626), const Color(0xFFDC2626)),
+              _buildMetricColumn(
+                isInitialLoading ? '-' : '$draftCount',
+                'Draft',
+                const Color(0xFF0F172A),
+                const Color(0xFF64748B),
+              ),
+              _buildMetricColumn(
+                isInitialLoading ? '-' : '$pendingCount',
+                'Pending',
+                const Color(0xFFD97706),
+                const Color(0xFFD97706),
+              ),
+              _buildMetricColumn(
+                isInitialLoading ? '-' : '$acceptedCount',
+                'Accepted',
+                const Color(0xFF16A34A),
+                const Color(0xFF16A34A),
+              ),
+              _buildMetricColumn(
+                isInitialLoading ? '-' : '$rejectedCount',
+                'Rejected',
+                const Color(0xFFDC2626),
+                const Color(0xFFDC2626),
+              ),
             ],
           ),
         ],
@@ -368,12 +495,21 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  ({Color bg, Color fg}) _statusBadgeColors(String status) {
+    return switch (status.toLowerCase()) {
+      'aktif' => (bg: const Color(0xFFE6F4EA), fg: const Color(0xFF137333)),
+      'selesai' => (bg: const Color(0xFFEFF6FF), fg: const Color(0xFF1D4ED8)),
+      _ => (bg: const Color(0xFFFEF3C7), fg: const Color(0xFFB45309)),
+    };
+  }
+
   Widget _buildEventCard(EventModel event) {
     final title = event.judul;
     final dateRange = event.tanggalMulai == event.tanggalSelesai
         ? event.tanggalMulai
         : '${event.tanggalMulai} - ${event.tanggalSelesai}';
     final status = event.statusLabel;
+    final statusColors = _statusBadgeColors(event.status);
     final proposalCount = '${event.estimasiPeserta} Peserta';
     const icon = Icons.event_available_rounded;
     return InkWell(
@@ -445,14 +581,15 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             const SizedBox(height: 10),
 
-            // Baris Bawah: [● Aktif]  2 proposal
+            // Baris Bawah: [● Status]  Jumlah Peserta
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Container(
+                  key: ValueKey('home-event-status-${event.idEvent}'),
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFE6F4EA),
+                    color: statusColors.bg,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Row(
@@ -461,18 +598,18 @@ class _HomeScreenState extends State<HomeScreen> {
                       Container(
                         width: 6,
                         height: 6,
-                        decoration: const BoxDecoration(
+                        decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: Color(0xFF137333),
+                          color: statusColors.fg,
                         ),
                       ),
                       const SizedBox(width: 5),
                       Text(
                         status,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
-                          color: Color(0xFF137333),
+                          color: statusColors.fg,
                         ),
                       ),
                     ],
@@ -499,68 +636,44 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // 5. Rekomendasi Sponsor
+  EventModel? _selectReferenceEvent() {
+    final items = widget.events.items;
+    if (items.isEmpty) return null;
+    for (final event in items) {
+      if (event.status.toLowerCase() == 'aktif') return event;
+    }
+    return items.first;
+  }
+
+  bool _matchesSponsorFilter(SponsorModel sponsor) {
+    if (_selectedSponsorFilter == 'Semua') return true;
+    final target = _selectedSponsorFilter.toLowerCase();
+    return sponsor.preferensiJenisSponsorship.any(
+      (jenis) => jenis.trim().toLowerCase() == target,
+    );
+  }
+
+  // 5. Rekomendasi Sponsor (Berbasis MatchingCalculator & katalog aktual tanpa skor dummy)
   Widget _buildRekomendasiSponsorSection() {
     final filters = ['Semua', 'Dana', 'Barang', 'Media Partner'];
+    final referenceEvent = _selectReferenceEvent();
 
-    final sponsors = [
-      {
-        'id': 'SPON-005',
-        'nama': 'Shopee Indonesia',
-        'initials': 'SH',
-        'industri': 'E-Commerce & Digital Services',
-        'score': '100%',
-        'percent': 1.0,
-        'label': 'Tinggi',
-        'kriteria': '3 dari 3 kriteria terpenuhi',
-        'avatarBg': const Color(0xFFFEF2F2),
-        'avatarColor': const Color(0xFFEF4444),
-        'category': 'Dana',
-      },
-      {
-        'id': 'SPON-002',
-        'nama': 'Bank Nagari',
-        'initials': 'BN',
-        'industri': 'Perbankan & Keuangan Daerah',
-        'score': '85%',
-        'percent': 0.85,
-        'label': 'Tinggi',
-        'kriteria': '2 dari 3 kriteria terpenuhi',
-        'avatarBg': const Color(0xFFFFF1EB),
-        'avatarColor': const Color(0xFFF97316),
-        'category': 'Dana',
-      },
-      {
-        'id': 'SPON-003',
-        'nama': 'Indofood Sukses Makmur',
-        'initials': 'IF',
-        'industri': 'Fast-Moving Consumer Goods (FMCG)',
-        'score': '70%',
-        'percent': 0.70,
-        'label': 'Sedang',
-        'kriteria': '1 dari 3 kriteria terpenuhi',
-        'avatarBg': const Color(0xFFE6F9F0),
-        'avatarColor': const Color(0xFF10B981),
-        'category': 'Barang',
-      },
-      {
-        'id': 'SPON-007',
-        'nama': 'Ruangguru',
-        'initials': 'RG',
-        'industri': 'Pendidikan & Teknologi (EdTech)',
-        'score': '75%',
-        'percent': 0.75,
-        'label': 'Tinggi',
-        'kriteria': '2 dari 3 kriteria terpenuhi',
-        'avatarBg': const Color(0xFFEFF6FF),
-        'avatarColor': const Color(0xFF3B82F6),
-        'category': 'Media Partner',
-      },
-    ];
+    final List<MatchingScoreModel> matchedRecommendations =
+        referenceEvent == null
+        ? const []
+        : MatchingCalculator.calculateRecommendations(
+                event: referenceEvent,
+                allSponsors: _allSponsors,
+                kebutuhanList: const <KebutuhanModel>[],
+              )
+              .where(
+                (m) => m.sponsor != null && _matchesSponsorFilter(m.sponsor!),
+              )
+              .toList();
 
-    final filtered = _selectedSponsorFilter == 'Semua'
-        ? sponsors
-        : sponsors.where((s) => s['category'] == _selectedSponsorFilter).toList();
+    final List<SponsorModel> catalogSponsors = referenceEvent != null
+        ? const []
+        : _allSponsors.where(_matchesSponsorFilter).toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -573,6 +686,50 @@ class _HomeScreenState extends State<HomeScreen> {
             color: Color(0xFF0F172A),
           ),
         ),
+        const SizedBox(height: 4),
+        if (referenceEvent != null)
+          Text(
+            'Berdasarkan event: ${referenceEvent.judul}',
+            key: const ValueKey('home-sponsor-reference-event'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 12,
+              color: Color(0xFF64748B),
+              fontWeight: FontWeight.w500,
+            ),
+          )
+        else
+          Container(
+            key: const ValueKey('home-sponsor-empty-event-notice'),
+            margin: const EdgeInsets.only(top: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: const Color(0xFFEFF6FF),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFFBFDBFE)),
+            ),
+            child: const Row(
+              children: [
+                Icon(
+                  Icons.info_outline_rounded,
+                  size: 18,
+                  color: Color(0xFF2563EB),
+                ),
+                SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Buat event terlebih dahulu untuk melihat skor kecocokan sponsor.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Color(0xFF1E40AF),
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         const SizedBox(height: 12),
 
         // Filter Pills: Semua (Biru), Dana, Barang, Media Partner (Putih ber-border)
@@ -592,20 +749,31 @@ class _HomeScreenState extends State<HomeScreen> {
                   },
                   borderRadius: BorderRadius.circular(22),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 9,
+                    ),
                     decoration: BoxDecoration(
-                      color: isSelected ? const Color(0xFF2563EB) : Colors.white,
+                      color: isSelected
+                          ? const Color(0xFF2563EB)
+                          : Colors.white,
                       borderRadius: BorderRadius.circular(22),
                       border: Border.all(
-                        color: isSelected ? const Color(0xFF2563EB) : const Color(0xFFE2E8F0),
+                        color: isSelected
+                            ? const Color(0xFF2563EB)
+                            : const Color(0xFFE2E8F0),
                       ),
                     ),
                     child: Text(
                       f,
                       style: TextStyle(
                         fontSize: 13,
-                        fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                        color: isSelected ? Colors.white : const Color(0xFF334155),
+                        fontWeight: isSelected
+                            ? FontWeight.bold
+                            : FontWeight.w500,
+                        color: isSelected
+                            ? Colors.white
+                            : const Color(0xFF334155),
                       ),
                     ),
                   ),
@@ -616,145 +784,214 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         const SizedBox(height: 14),
 
-        // List Kartu Sponsor (SA, SB, SC)
-        Column(
-          children: (filtered.isEmpty ? sponsors : filtered).map((sp) {
-            return InkWell(
-              onTap: () {
-                final sponsorId = sp['id'] as String;
-                final sponsor = SponsorRepository.instance.getSponsorById(sponsorId);
-                if (sponsor != null) {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => SponsorDetailScreen(sponsor: sponsor),
-                    ),
-                  );
-                }
-              },
-              borderRadius: BorderRadius.circular(18),
-              child: Container(
-                margin: const EdgeInsets.only(bottom: 12),
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.02),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
-                ),
-                child: Row(
-                  children: [
-                    // Circle Avatar Initials (SA / SB / SC)
-                    Container(
-                      width: 46,
-                      height: 46,
-                      decoration: BoxDecoration(
-                        color: sp['avatarBg'] as Color,
-                        shape: BoxShape.circle,
-                      ),
-                      alignment: Alignment.center,
-                      child: Text(
-                        sp['initials'] as String,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 16,
-                          color: sp['avatarColor'] as Color,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 14),
-
-                    // Info Sponsor (Nama, Industri, Kriteria)
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            sp['nama'] as String,
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFF0F172A),
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            sp['industri'] as String,
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: Color(0xFF64748B),
-                              fontWeight: FontWeight.w400,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            sp['kriteria'] as String,
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: Color(0xFF2563EB),
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    // Kolom Kanan: Persentase (100%), Garis Progress, Label (Tinggi)
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(
-                          sp['score'] as String,
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                            color: Color(0xFF2563EB),
-                          ),
-                        ),
-                        const SizedBox(height: 5),
-                        // Mini Progress Bar
-                        Container(
-                          width: 58,
-                          height: 3.5,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFE2E8F0),
-                            borderRadius: BorderRadius.circular(2),
-                          ),
-                          alignment: Alignment.centerLeft,
-                          child: FractionallySizedBox(
-                            widthFactor: sp['percent'] as double,
-                            child: Container(
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF2563EB),
-                                borderRadius: BorderRadius.circular(2),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 5),
-                        Text(
-                          sp['label'] as String,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: Color(0xFF64748B),
-                            fontWeight: FontWeight.w400,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
+        if (referenceEvent != null)
+          if (matchedRecommendations.isEmpty)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Text(
+                'Belum ada rekomendasi sponsor yang cocok untuk filter "$_selectedSponsorFilter".',
+                style: const TextStyle(
+                  fontSize: 13,
+                  color: Color(0xFF64748B),
                 ),
               ),
-            );
-          }).toList(),
-        ),
+            )
+          else
+            Column(
+              children: matchedRecommendations
+                  .map(
+                    (match) => _buildSponsorRecommendationCard(
+                      sponsor: match.sponsor!,
+                      match: match,
+                      referenceEvent: referenceEvent,
+                    ),
+                  )
+                  .toList(),
+            )
+        else if (catalogSponsors.isEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+            ),
+            child: const Text(
+              'Belum ada sponsor pada kategori ini.',
+              style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+            ),
+          )
+        else
+          Column(
+            children: catalogSponsors
+                .map(
+                  (sponsor) => _buildSponsorRecommendationCard(
+                    sponsor: sponsor,
+                    match: null,
+                    referenceEvent: null,
+                  ),
+                )
+                .toList(),
+          ),
       ],
+    );
+  }
+
+  Widget _buildSponsorRecommendationCard({
+    required SponsorModel sponsor,
+    required MatchingScoreModel? match,
+    required EventModel? referenceEvent,
+  }) {
+    final scorePercent = match != null ? (match.score / 100.0).clamp(0.0, 1.0) : 0.0;
+    final subtitleText = match != null
+        ? match.alasanMatching
+        : 'Dukungan: ${sponsor.preferensiJenisSponsorship.join(', ')}';
+
+    return InkWell(
+      key: ValueKey('home-sponsor-card-${sponsor.idSponsor}'),
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => SponsorDetailScreen(
+              sponsor: sponsor,
+              score: match,
+              event: referenceEvent,
+            ),
+          ),
+        );
+      },
+      borderRadius: BorderRadius.circular(18),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: const Color(0xFFE2E8F0)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.02),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 46,
+              height: 46,
+              decoration: BoxDecoration(
+                color: sponsor.avatarBg,
+                shape: BoxShape.circle,
+              ),
+              alignment: Alignment.center,
+              child: Text(
+                sponsor.initials,
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 16,
+                  color: sponsor.avatarColor,
+                ),
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    sponsor.namaBrand,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF0F172A),
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    sponsor.industri,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: Color(0xFF64748B),
+                      fontWeight: FontWeight.w400,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    subtitleText,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: Color(0xFF2563EB),
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (match != null) ...[
+              const SizedBox(width: 10),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    '${match.score}%',
+                    key: ValueKey('home-sponsor-score-${sponsor.idSponsor}'),
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF2563EB),
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  Container(
+                    width: 58,
+                    height: 3.5,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFE2E8F0),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                    alignment: Alignment.centerLeft,
+                    child: FractionallySizedBox(
+                      widthFactor: scorePercent,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF2563EB),
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    match.label,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: Color(0xFF64748B),
+                      fontWeight: FontWeight.w400,
+                    ),
+                  ),
+                ],
+              ),
+            ] else
+              const Icon(
+                Icons.chevron_right_rounded,
+                color: Color(0xFF94A3B8),
+                size: 20,
+              ),
+          ],
+        ),
+      ),
     );
   }
 }
