@@ -81,6 +81,7 @@ async function resetModul1TestDataset({
     await conn.query(`USE \`${dbName}\`;`);
 
     await conn.query('SET FOREIGN_KEY_CHECKS = 0;');
+    await conn.query('DROP TABLE IF EXISTS user_device_tokens;');
     await conn.query('DROP TABLE IF EXISTS proposals;');
     await conn.query('DROP TABLE IF EXISTS kebutuhan_sponsorship;');
     await conn.query('DROP TABLE IF EXISTS event_target_audiences;');
@@ -133,6 +134,7 @@ async function resetModul1TestDataset({
     await require('./migratePhase3')(conn);
     await require('./migratePhase4')(conn);
     await require('./migratePhase3Retention')(conn);
+    await require('./migrateNotificationsFcm')(conn);
 
     await conn.query(`
       CREATE TABLE kebutuhan_sponsorship (

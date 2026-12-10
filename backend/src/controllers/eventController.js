@@ -7,6 +7,7 @@ const { enqueuePoster, stagePoster, adoptPoster, drainPosterCleanup, managedUrlP
 const { removeProposalDocument } = require('../middleware/proposalDocumentUpload');
 const { productToday } = require('../utils/productCalendar');
 const { logSafeServerError } = require('../config/runtimeConfig');
+const { notifyEventStatusPush } = require('../services/fcmPushService');
 
 const STATUSES = ['draft', 'aktif', 'selesai'];
 class EventError extends Error {
@@ -248,12 +249,14 @@ const updateEvent = handle(async (req, res) => {
     }
   }
   let event;
+  let statusChanged = false;
   try {
     event = await transaction(async (db) => {
       const current = await lockEvent(db, userId, id);
       await checkProposalStatus(db, id, false);
       const { fields, audiences } = normalizeInput(req.body || {}, { current });
       if (fields.status !== undefined && fields.status !== current.status) {
+        statusChanged = true;
         fields.status_version = Number(current.status_version) + 1;
         fields.status_changed_at = new Date().toISOString().replace('T', ' ').replace('Z', '');
       }
@@ -287,6 +290,9 @@ const updateEvent = handle(async (req, res) => {
     throw error;
   }
   await drainPosterCleanup();
+  if (statusChanged && event) {
+    void notifyEventStatusPush(event);
+  }
   res.json({ success: true, message: 'Event berhasil diperbarui.', data: event });
 });
 

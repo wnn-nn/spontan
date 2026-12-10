@@ -15,6 +15,7 @@ const referenceRoutes = require('./routes/referenceRoutes');
 const eventRoutes = require('./routes/eventRoutes');
 const kebutuhanRoutes = require('./routes/kebutuhanRoutes');
 const proposalRoutes = require('./routes/proposalRoutes');
+const notificationRoutes = require('./routes/notificationRoutes');
 const { posterDirectory } = require('./middleware/eventPosterUpload');
 const proposalDocumentRoutes = require('./routes/proposalDocumentRoutes');
 const { drainPosterCleanup } = require('./services/posterCleanup');
@@ -64,6 +65,7 @@ app.get('/', (req, res) => {
       events: '/api/events',
       kebutuhan: '/api/kebutuhan',
       proposals: '/api/proposals',
+      notifications: '/api/notifications',
       referenceData: '/api/reference-data'
     }
   });
@@ -120,6 +122,7 @@ app.use('/api/reference-data', referenceRoutes);
 app.use('/api/events', eventRoutes);
 app.use('/api/kebutuhan', kebutuhanRoutes);
 app.use('/api/proposals', proposalRoutes);
+app.use('/api/notifications', notificationRoutes);
 app.use('/api/event-posters', express.static(posterDirectory, {
   index: false,
   redirect: false,

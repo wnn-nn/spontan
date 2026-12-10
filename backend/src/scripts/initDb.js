@@ -84,6 +84,7 @@ async function initDatabase() {
     await require('./migratePhase3')(connection);
     await require('./migratePhase4')(connection);
     await require('./migratePhase3Retention')(connection);
+    await require('./migrateNotificationsFcm')(connection);
 
     // 4. Buat Tabel event_target_audiences
     await connection.query(`

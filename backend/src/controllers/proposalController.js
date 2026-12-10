@@ -4,6 +4,7 @@ const {
   saveProposalDocument,
   removeProposalDocument,
 } = require('../middleware/proposalDocumentUpload');
+const { notifyProposalPush } = require('../services/fcmPushService');
 
 const STATUS_TITLE_CASE = {
   draft: 'Draft',
@@ -305,6 +306,7 @@ const submitProposal = handle(async (req, res) => {
   );
 
   const updated = await getOwnedProposal(req.user.id_user, existing.id_proposal);
+  afterCommit(() => notifyProposalPush(updated, 'pending'));
   res.json({
     success: true,
     message: 'Proposal berhasil dikirim (Status: Pending).',
@@ -335,6 +337,7 @@ const cancelProposal = handle(async (req, res) => {
   );
 
   const updated = await getOwnedProposal(req.user.id_user, existing.id_proposal);
+  afterCommit(() => notifyProposalPush(updated, 'cancelled'));
   res.json({
     success: true,
     message: 'Proposal berhasil dibatalkan.',
@@ -365,6 +368,7 @@ const simulateSponsorStatus = handle(async (req, res) => {
   );
 
   const updated = await getOwnedProposal(req.user.id_user, existing.id_proposal);
+  afterCommit(() => notifyProposalPush(updated, nextStatus));
   res.json({
     success: true,
     message: `Status proposal berhasil disimulasikan menjadi ${STATUS_TITLE_CASE[nextStatus]}.`,
