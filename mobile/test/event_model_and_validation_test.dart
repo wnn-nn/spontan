@@ -3,6 +3,8 @@ import 'package:spontan/core/utils/description_validator.dart';
 import 'package:spontan/core/utils/title_validator.dart';
 import 'package:spontan/models/event_model.dart';
 
+import 'helpers/modul1_test_fixtures.dart';
+
 void main() {
   group('EventModel Unit Test (PRD v1.1 Modul 1)', () {
     test('EventModel serializes and deserializes correctly with poster_event', () {
@@ -150,17 +152,12 @@ void main() {
       expect(validatePeserta('250'), isNull);
     });
 
-    test('Rule 4: Tanggal mulai tidak boleh sebelum hari ini dan tanggal selesai >= tanggal mulai', () {
-      final now = DateTime.now();
-      final today = DateTime(now.year, now.month, now.day);
-      final yesterday = today.subtract(const Duration(days: 1));
-      final tomorrow = today.add(const Duration(days: 1));
-
-      String? validateDates(DateTime? start, DateTime? end) {
+    test('Rule 4: Tanggal mulai tidak boleh sebelum hari ini dan tanggal selesai >= tanggal mulai (deterministik lintas clock)', () {
+      String? validateDatesForClock(DateTime? start, DateTime? end, Modul1TestClock clock) {
         if (start == null) return 'Tanggal mulai wajib dipilih.';
         if (end == null) return 'Tanggal selesai wajib dipilih.';
         final startDay = DateTime(start.year, start.month, start.day);
-        if (startDay.isBefore(today)) {
+        if (startDay.isBefore(clock.today)) {
           return 'Tanggal mulai tidak boleh sebelum hari ini.';
         }
         if (end.isBefore(start)) {
@@ -169,10 +166,35 @@ void main() {
         return null;
       }
 
-      expect(validateDates(yesterday, tomorrow), equals('Tanggal mulai tidak boleh sebelum hari ini.'));
-      expect(validateDates(tomorrow, today), equals('Tanggal selesai tidak boleh lebih awal daripada tanggal mulai.'));
-      expect(validateDates(today, today), isNull);
-      expect(validateDates(today, tomorrow), isNull);
+      for (final refDate in ['2026-09-01', '2026-12-09', '2026-12-31', '2027-02-28', '2028-02-29']) {
+        final clock = Modul1TestClock(refDate);
+        final yesterday = clock.offsetDate(-1);
+        final today = clock.today;
+        final tomorrow = clock.offsetDate(1);
+        final nextWeek = clock.offsetDate(7);
+
+        expect(
+          validateDatesForClock(yesterday, tomorrow, clock),
+          equals('Tanggal mulai tidak boleh sebelum hari ini.'),
+          reason: 'Clock $refDate gagal menolak tanggal kemarin',
+        );
+        expect(
+          validateDatesForClock(nextWeek, tomorrow, clock),
+          equals('Tanggal selesai tidak boleh lebih awal daripada tanggal mulai.'),
+          reason: 'Clock $refDate gagal menolak tanggal selesai < tanggal mulai',
+        );
+        expect(validateDatesForClock(today, today, clock), isNull);
+        expect(validateDatesForClock(today, tomorrow, clock), isNull);
+
+        // Pastikan fixture Event JSON & media sintetis konsisten pada clock ini
+        final validEvent = EventModel.fromJson(createValidEventJson(clock));
+        expect(validEvent.tanggalMulai, equals(clock.offsetIso(10)));
+        expect(validEvent.estimasiPeserta, greaterThanOrEqualTo(10));
+      }
+
+      expect(Modul1TestAccounts.accountA['id_user'], isNot(equals(Modul1TestAccounts.accountB['id_user'])));
+      expect(createSyntheticPngBytes().length, greaterThan(28));
+      expect(String.fromCharCodes(createSyntheticPdfBytes().sublist(0, 5)), equals('%PDF-'));
     });
   });
 }

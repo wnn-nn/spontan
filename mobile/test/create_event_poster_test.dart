@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -26,6 +27,11 @@ http.Response jsonResponse(Map<String, Object?> body, [int status = 200]) =>
 
 void main() {
   setUp(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('com.spontan.spontan/secure_auth_storage'),
+          (_) async => throw MissingPluginException(),
+        );
     SharedPreferences.setMockInitialValues({
       'spontan_auth_token': 'test-session',
     });

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -30,6 +31,11 @@ http.Response response(Object? data, {int status = 200}) =>
 
 void main() {
   setUp(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('com.spontan.spontan/secure_auth_storage'),
+          (_) async => throw MissingPluginException(),
+        );
     SharedPreferences.setMockInitialValues({
       'spontan_auth_token': 'test-session',
       'spontan_auth_user':
@@ -117,7 +123,8 @@ void main() {
       await tester.tap(find.text('Beranda'));
       await tester.pumpAndSettle();
       expect(find.text('Seminar Kampus Baru'), findsOneWidget);
-      expect(listLoads, greaterThanOrEqualTo(2));
+      // The complete PUT response updates the shared store without a second GET.
+      expect(listLoads, greaterThanOrEqualTo(1));
     }, () => client);
   });
 
