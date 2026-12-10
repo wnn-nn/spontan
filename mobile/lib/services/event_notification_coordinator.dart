@@ -15,9 +15,16 @@ abstract interface class EventNotificationDevice {
   Future<void> scheduleEvent(
     int id,
     DateTime due,
-    Map<String, dynamic> payload,
-  );
-  Future<bool> presentEvent(int id, Map<String, dynamic> payload);
+    Map<String, dynamic> payload, {
+    String? title,
+    String? body,
+  });
+  Future<bool> presentEvent(
+    int id,
+    Map<String, dynamic> payload, {
+    String? title,
+    String? body,
+  });
   Future<void> cancelEvent(int id);
 }
 
@@ -213,7 +220,14 @@ class EventNotificationCoordinator {
               // pending IDs before scheduling again with the same stable ID.
               _states[id] = state;
               await _persist();
-              await device.scheduleEvent(deviceId, plan.dueAt, payload);
+              await device.scheduleEvent(
+                deviceId,
+                plan.dueAt,
+                payload,
+                title: 'Pengingat Event H-7',
+                body:
+                    'Event "${event.judul}" akan dimulai pada ${event.tanggalMulai}.',
+              );
               state['scheduled'] = true;
             }
           } else {
@@ -242,7 +256,13 @@ class EventNotificationCoordinator {
             if (!scheduled &&
                 enabled &&
                 await repository.claimPresentation(plan.businessKey)) {
-              if (await device.presentEvent(deviceId, payload)) {
+              if (await device.presentEvent(
+                deviceId,
+                payload,
+                title: 'Pengingat event',
+                body:
+                    'Event "${event.judul}" akan dimulai pada ${event.tanggalMulai}.',
+              )) {
                 await repository.markPresented(plan.businessKey);
               } else {
                 await repository.releasePresentation(plan.businessKey);
@@ -276,6 +296,8 @@ class EventNotificationCoordinator {
             if (await device.presentEvent(
               notificationDeviceId(statusKey) & 0x3fffffff,
               payload,
+              title: 'Status event diperbarui',
+              body: 'Status "${event.judul}" menjadi ${event.statusLabel}.',
             )) {
               await repository.markPresented(statusKey);
             } else {

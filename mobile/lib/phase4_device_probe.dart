@@ -184,16 +184,24 @@ class ProbeDevice implements EventNotificationDevice {
   Future<void> scheduleEvent(
     int id,
     DateTime due,
-    Map<String, dynamic> payload,
-  ) => service.scheduleEvent(
+    Map<String, dynamic> payload, {
+    String? title,
+    String? body,
+  }) => service.scheduleEvent(
     id,
     DateTime.now().toUtc().add(due.difference(probeNow())),
     payload,
+    title: title,
+    body: body,
     debugLabel: 'Uji Phase 4 SPONTAN',
   );
   @override
-  Future<bool> presentEvent(int id, Map<String, dynamic> payload) =>
-      service.presentEvent(id, payload);
+  Future<bool> presentEvent(
+    int id,
+    Map<String, dynamic> payload, {
+    String? title,
+    String? body,
+  }) => service.presentEvent(id, payload, title: title, body: body);
   @override
   Future<void> cancelEvent(int id) => service.cancelEvent(id);
 }

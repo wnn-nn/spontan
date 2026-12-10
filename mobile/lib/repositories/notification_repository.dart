@@ -33,8 +33,10 @@ class NotificationRepository {
 
   void bindOwner(String? owner) {
     _owner = owner ?? 'demo';
-    notifications.value = List.unmodifiable(
-      notifications.value.where((item) => item['owner_user_id'] == _owner),
+    _setNotifications(
+      notifications.value
+          .where((item) => item['owner_user_id'] == _owner)
+          .toList(),
     );
   }
 
@@ -63,6 +65,15 @@ class NotificationRepository {
 
   final ValueNotifier<List<Map<String, dynamic>>> notifications =
       ValueNotifier<List<Map<String, dynamic>>>(const []);
+  final ValueNotifier<int> unreadCount = ValueNotifier<int>(0);
+
+  void _setNotifications(List<Map<String, dynamic>> next) {
+    final immutable = List<Map<String, dynamic>>.unmodifiable(next);
+    notifications.value = immutable;
+    unreadCount.value = immutable
+        .where((item) => item['isUnread'] == true)
+        .length;
+  }
 
   Future<void> initLocalStorage({
     SharedPreferences? prefs,
@@ -96,7 +107,7 @@ class NotificationRepository {
       if (useSqlite || LocalDatabase.instance.isReady) {
         final sqliteItems = await LocalDatabase.instance.loadNotifications();
         if (sqliteItems.isNotEmpty) {
-          notifications.value = _normalize(sqliteItems, storedOwner);
+          _setNotifications(_normalize(sqliteItems, storedOwner));
           return;
         }
         // Migrasi satu kali dari SharedPreferences lama ke SQLite
@@ -117,9 +128,11 @@ class NotificationRepository {
     final raw = _prefs?.getString(_storageKey);
     if (raw != null && raw.isNotEmpty) {
       final decoded = jsonDecode(raw) as List<dynamic>;
-      notifications.value = _normalize(
-        decoded.map((e) => Map<String, dynamic>.from(e as Map)).toList(),
-        _prefs?.getString(_ownerKey),
+      _setNotifications(
+        _normalize(
+          decoded.map((e) => Map<String, dynamic>.from(e as Map)).toList(),
+          _prefs?.getString(_ownerKey),
+        ),
       );
       return true;
     }
@@ -131,7 +144,7 @@ class NotificationRepository {
     String? storedOwner,
   ) {
     var index = 0;
-    return [
+    final filtered = <Map<String, dynamic>>[
       for (final item in items)
         if ((item['owner_user_id'] ?? storedOwner ?? 'demo') == _owner)
           {
@@ -140,6 +153,21 @@ class NotificationRepository {
             'owner_user_id': item['owner_user_id'] ?? storedOwner ?? 'demo',
           },
     ];
+    final indexed = filtered.asMap().entries.toList();
+    indexed.sort((a, b) {
+      final aDate = DateTime.tryParse(
+        a.value['occurred_at']?.toString() ?? '',
+      );
+      final bDate = DateTime.tryParse(
+        b.value['occurred_at']?.toString() ?? '',
+      );
+      if (aDate != null && bDate != null) {
+        final cmp = bDate.compareTo(aDate);
+        if (cmp != 0) return cmp;
+      }
+      return a.key.compareTo(b.key);
+    });
+    return [for (final entry in indexed) entry.value];
   }
 
   Future<void> _persistToLocal() {
@@ -187,7 +215,7 @@ class NotificationRepository {
   void resetSession({bool clearStorage = true}) {
     _revision++;
     _owner = 'demo';
-    notifications.value = const [];
+    _setNotifications(const []);
     if (clearStorage) {
       unawaited(clearLocalStorage());
     }
@@ -209,13 +237,13 @@ class NotificationRepository {
   }
 
   Future<void> markEventUnavailable(String eventId) async {
-    notifications.value = [
+    _setNotifications([
       for (final item in notifications.value)
         if ((item['event_id'] ?? item['eventId'])?.toString() == eventId)
           {...item, 'event_unavailable': true}
         else
           item,
-    ];
+    ]);
     await _persistToLocal();
   }
 
@@ -235,7 +263,7 @@ class NotificationRepository {
         businessKey ??
         'legacy:$_owner:${DateTime.now().microsecondsSinceEpoch}:${_sequence++}';
     if (containsKey(key)) return;
-    notifications.value = [
+    _setNotifications([
       {
         'id': key,
         'business_key': key,
@@ -252,14 +280,14 @@ class NotificationRepository {
         'presented': presented,
       },
       ...notifications.value,
-    ];
+    ]);
     unawaited(_persistToLocal().catchError((Object _) {}));
   }
 
   Future<void> flush() => _persistToLocal();
 
   Future<void> markRead(String id) async {
-    notifications.value = [
+    _setNotifications([
       for (final item in notifications.value)
         if (item['id'] == id && item['owner_user_id'] == _owner)
           {
@@ -269,18 +297,18 @@ class NotificationRepository {
           }
         else
           item,
-    ];
+    ]);
     await _persistToLocal();
   }
 
   Future<void> markAllRead() async {
-    notifications.value = [
+    _setNotifications([
       for (final item in notifications.value)
         if (item['owner_user_id'] == _owner)
           {...item, 'isUnread': false}
         else
           item,
-    ];
+    ]);
     await _persistToLocal();
   }
 
@@ -289,25 +317,25 @@ class NotificationRepository {
   );
 
   Future<void> markPresented(String key) async {
-    notifications.value = [
+    _setNotifications([
       for (final item in notifications.value)
         if (item['business_key'] == key)
           {...item, 'presented': true, 'presentation_state': 'presented'}
         else
           item,
-    ];
+    ]);
     await _persistToLocal();
   }
 
   Future<bool> claimPresentation(String key) async {
     if (wasPresented(key)) return false;
-    notifications.value = [
+    _setNotifications([
       for (final item in notifications.value)
         if (item['business_key'] == key)
           {...item, 'presented': true, 'presentation_state': 'claimed'}
         else
           item,
-    ];
+    ]);
     try {
       await _persistToLocal();
     } catch (_) {
@@ -318,14 +346,41 @@ class NotificationRepository {
   }
 
   Future<void> releasePresentation(String key) async {
-    notifications.value = [
+    _setNotifications([
       for (final item in notifications.value)
         if (item['business_key'] == key)
           {...item, 'presented': false, 'presentation_state': 'not_shown'}
         else
           item,
-    ];
+    ]);
     await _persistToLocal();
+  }
+
+  Future<void> _presentProposalPopupIfAllowed({
+    required String key,
+    required String title,
+    required String message,
+    required Map<String, dynamic> data,
+  }) async {
+    try {
+      if (!await NotificationService.instance.notificationsEnabled()) return;
+      if (!await claimPresentation(key)) return;
+      final shown = await NotificationService.instance.showSystemPopup(
+        title: title,
+        body: message,
+        notificationId: notificationDeviceId(key),
+        data: data,
+      );
+      if (shown) {
+        await markPresented(key);
+      } else {
+        await releasePresentation(key);
+      }
+    } catch (_) {
+      try {
+        await releasePresentation(key);
+      } catch (_) {}
+    }
   }
 
   void notifyProposalSubmitted(ProposalModel proposal) {
@@ -336,6 +391,12 @@ class NotificationRepository {
     const title = 'Proposal Terkirim';
     final message =
         'Proposal untuk "$event" berhasil dikirim ke $sponsor (Status: Pending).';
+    final payload = {
+      'type': 'proposal_detail',
+      'proposalId': proposal.id,
+      'ownerId': _owner,
+      'businessKey': key,
+    };
     addNotification(
       title: title,
       message: message,
@@ -343,24 +404,14 @@ class NotificationRepository {
       eventId: proposal.eventId,
       proposalId: proposal.id,
       businessKey: key,
-      payload: {
-        'type': 'proposal_detail',
-        'proposalId': proposal.id,
-        'ownerId': _owner,
-        'businessKey': key,
-      },
+      payload: payload,
     );
     unawaited(
-      NotificationService.instance.showSystemPopup(
+      _presentProposalPopupIfAllowed(
+        key: key,
         title: title,
-        body: message,
-        notificationId: notificationDeviceId(key),
-        data: {
-          'type': 'proposal_detail',
-          'proposalId': proposal.id,
-          'ownerId': _owner,
-          'businessKey': key,
-        },
+        message: message,
+        data: payload,
       ),
     );
   }
@@ -376,6 +427,12 @@ class NotificationRepository {
     final message = isAccepted
         ? '$sponsor menyetujui proposal untuk event "$event".'
         : '$sponsor belum dapat mendukung proposal untuk event "$event".';
+    final payload = {
+      'type': 'proposal_detail',
+      'proposalId': proposal.id,
+      'ownerId': _owner,
+      'businessKey': key,
+    };
     addNotification(
       title: title,
       message: message,
@@ -383,24 +440,14 @@ class NotificationRepository {
       eventId: proposal.eventId,
       proposalId: proposal.id,
       businessKey: key,
-      payload: {
-        'type': 'proposal_detail',
-        'proposalId': proposal.id,
-        'ownerId': _owner,
-        'businessKey': key,
-      },
+      payload: payload,
     );
     unawaited(
-      NotificationService.instance.showSystemPopup(
+      _presentProposalPopupIfAllowed(
+        key: key,
         title: title,
-        body: message,
-        notificationId: notificationDeviceId(key),
-        data: {
-          'type': 'proposal_detail',
-          'proposalId': proposal.id,
-          'ownerId': _owner,
-          'businessKey': key,
-        },
+        message: message,
+        data: payload,
       ),
     );
   }

@@ -62,8 +62,10 @@ class SessionData {
     SponsorRepository.instance.resetSession();
   }
 
-  static Future<void> _runSignOutCallbacks() async {
-    await NotificationService.instance.clearPendingSessionState();
+  static Future<void> _runSignOutCallbacks({String? previousAuthToken}) async {
+    await NotificationService.instance.clearPendingSessionState(
+      previousAuthToken: previousAuthToken,
+    );
     final snapshot = List<SessionSignOutCallback>.from(_signOutCallbacks);
     for (final cb in snapshot) {
       try {
@@ -126,9 +128,10 @@ class SessionData {
 
   /// Mengakhiri sesi pengguna aktif di perangkat melalui satu jalur serial yang ditunggu.
   static Future<void> signOut() {
+    final previousAuthToken = AuthStorage.cachedToken;
     AuthStorage.invalidateSession();
     return _enqueue(() async {
-      await _runSignOutCallbacks();
+      await _runSignOutCallbacks(previousAuthToken: previousAuthToken);
       reset(clearStorage: false);
       await Future.wait([
         KebutuhanRepository().clearLocalStorage(),

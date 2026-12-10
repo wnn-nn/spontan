@@ -55,10 +55,10 @@
             android:value="true" />
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_icon"
-            android:resource="@mipmap/ic_launcher" />
+            android:resource="@drawable/ic_stat_spontan" />
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_color"
-            android:resource="@android:color/holo_green_dark" />
+            android:resource="@android:color/holo_blue_dark" />
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="spontan_high_importance" />

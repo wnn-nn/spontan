@@ -2,6 +2,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
 
 import '../core/constants/app_colors.dart';
 import '../repositories/notification_repository.dart';
@@ -9,6 +10,25 @@ import '../services/notification_service.dart';
 
 class NotificationScreen extends StatelessWidget {
   const NotificationScreen({super.key});
+
+  static String formatNotificationTime(
+    Map<String, dynamic> notif, {
+    DateTime? now,
+  }) {
+    final occurredRaw = notif['occurred_at']?.toString();
+    final parsed = occurredRaw != null ? DateTime.tryParse(occurredRaw) : null;
+    if (parsed == null) {
+      return notif['time']?.toString() ?? 'Baru saja';
+    }
+    final local = parsed.toLocal();
+    final ref = (now ?? DateTime.now()).toLocal();
+    final diff = ref.difference(local);
+    if (diff.isNegative || diff.inMinutes < 1) return 'Baru saja';
+    if (diff.inMinutes < 60) return '${diff.inMinutes} menit lalu';
+    if (diff.inHours < 24) return '${diff.inHours} jam lalu';
+    if (diff.inDays < 7) return '${diff.inDays} hari lalu';
+    return DateFormat('dd MMM, HH:mm').format(local);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -38,7 +58,8 @@ class NotificationScreen extends StatelessWidget {
             tooltip: 'Izin notifikasi',
             icon: const Icon(Icons.notifications_outlined),
             onPressed: () async {
-              await NotificationService.instance.requestDevicePermission();
+              await NotificationService.instance
+                  .requestOrOpenNotificationSettings();
             },
           ),
           if (kDebugMode)
@@ -56,18 +77,106 @@ class NotificationScreen extends StatelessWidget {
         valueListenable: NotificationRepository.instance.notifications,
         builder: (context, notifications, _) => Column(
           children: [
-            ValueListenableBuilder<AuthorizationStatus?>(
-              valueListenable: NotificationService.instance.authorizationStatus,
-              builder: (context, status, _) =>
-                  status == AuthorizationStatus.denied ||
-                      status == AuthorizationStatus.deniedPermanently
-                  ? const Padding(
-                      padding: EdgeInsets.all(12),
-                      child: Text(
-                        'Popup tidak diizinkan. Riwayat tetap tersedia saat aplikasi dibuka. Aktifkan melalui izin notifikasi atau Setelan Android.',
-                      ),
-                    )
-                  : const SizedBox.shrink(),
+            ValueListenableBuilder<NotificationDeviceStatus?>(
+              valueListenable: NotificationService.instance.deviceStatus,
+              builder: (context, devStatus, _) =>
+                  ValueListenableBuilder<AuthorizationStatus?>(
+                    valueListenable:
+                        NotificationService.instance.authorizationStatus,
+                    builder: (context, authStatus, _) {
+                      final isDenied = devStatus != null
+                          ? !devStatus.appEnabled
+                          : (authStatus == AuthorizationStatus.denied ||
+                                authStatus ==
+                                    AuthorizationStatus.deniedPermanently);
+                      final isChannelRestricted =
+                          devStatus != null && devStatus.isChannelRestricted;
+                      if (!isDenied && !isChannelRestricted) {
+                        return const SizedBox.shrink();
+                      }
+                      final title = isDenied
+                          ? 'Notifikasi perangkat belum aktif'
+                          : 'Pop-up notifikasi dibatasi perangkat';
+                      final subtitle = isDenied
+                          ? 'Aktifkan notifikasi agar kamu tidak melewatkan informasi terbaru mengenai event, proposal, dan sponsorship.'
+                          : 'Aktifkan pop-up mengambang pada saluran Notifikasi SPONTAN di Setelan Android agar notifikasi muncul di bagian atas layar.';
+                      final buttonLabel = isDenied
+                          ? 'Aktifkan Notifikasi'
+                          : 'Buka Setelan Notifikasi';
+                      return Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                        child: Container(
+                          key: const ValueKey('notification-permission-banner'),
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFFFBEB),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: const Color(0xFFFDE68A),
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  const Icon(
+                                    Icons.notifications_off_outlined,
+                                    color: Color(0xFFB45309),
+                                    size: 20,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      title,
+                                      style: const TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: Color(0xFF92400E),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                subtitle,
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  color: Color(0xFF78350F),
+                                  height: 1.35,
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              SizedBox(
+                                width: double.infinity,
+                                child: FilledButton.icon(
+                                  key: const ValueKey(
+                                    'notification-enable-button',
+                                  ),
+                                  onPressed: () async {
+                                    await NotificationService.instance
+                                        .requestOrOpenNotificationSettings();
+                                  },
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: AppColors.primary,
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 10,
+                                    ),
+                                  ),
+                                  icon: const Icon(
+                                    Icons.notifications_active_outlined,
+                                    size: 18,
+                                  ),
+                                  label: Text(buttonLabel),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
             ),
             ValueListenableBuilder<String?>(
               valueListenable: NotificationRepository.instance.persistenceError,
@@ -124,6 +233,18 @@ class NotificationScreen extends StatelessWidget {
                         await NotificationRepository.instance.markRead(
                           notif['id'].toString(),
                         );
+                        if (isEventUnavailable) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'Event terkait sudah tidak tersedia.',
+                                ),
+                              ),
+                            );
+                          }
+                          return;
+                        }
                         final payload = notif['payload'];
                         if (payload is Map) {
                           await NotificationService.instance
@@ -196,7 +317,7 @@ class NotificationScreen extends StatelessWidget {
                                       ),
                                       const SizedBox(width: 8),
                                       Text(
-                                        notif['time'] as String,
+                                        formatNotificationTime(notif),
                                         style: const TextStyle(
                                           fontSize: 11,
                                           color: AppColors.textSecondary,

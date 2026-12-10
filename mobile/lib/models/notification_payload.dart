@@ -16,6 +16,7 @@ class NotificationPayload {
   });
 
   bool get isEvent => type == 'event_detail';
+  bool get isSponsorMatching => type == 'sponsor_matching';
 
   static NotificationPayload? parse(Map<String, dynamic> data) {
     if (data['v'] != null && ![1, 2, '1', '2'].contains(data['v'])) return null;
@@ -29,6 +30,20 @@ class NotificationPayload {
       if (!_positiveId(eventId) || !_positiveId(owner)) return null;
       return NotificationPayload(
         type: 'event_detail',
+        ownerId: owner,
+        eventId: eventId,
+        businessKey: key,
+      );
+    }
+    if (['sponsor_matching', 'matching'].contains(rawType)) {
+      if (owner != null && owner.isNotEmpty && !_positiveId(owner)) {
+        return null;
+      }
+      if (eventId != null && eventId.isNotEmpty && !_positiveId(eventId)) {
+        return null;
+      }
+      return NotificationPayload(
+        type: 'sponsor_matching',
         ownerId: owner,
         eventId: eventId,
         businessKey: key,

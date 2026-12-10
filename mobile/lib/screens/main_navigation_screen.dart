@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../core/services/auth_storage.dart';
 import '../core/services/event_store.dart';
 import '../core/services/session_data.dart';
+import '../repositories/notification_repository.dart';
 import '../repositories/proposal_repository.dart';
 import '../repositories/sponsor_repository.dart';
 import '../services/notification_service.dart';
@@ -72,6 +73,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
     });
 
     unawaited(_events.refresh());
+    unawaited(NotificationService.instance.requestContextualPermissionIfNeeded());
+    unawaited(NotificationService.instance.syncDeviceTokenWithBackend());
     unawaited(NotificationService.instance.reconcileCachedSchedules());
     final token = AuthStorage.cachedToken;
     if (token != null && token.isNotEmpty) {
@@ -102,8 +105,12 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && _sessionReady && !_signingOut) {
+      unawaited(
+        NotificationService.instance.refreshPermissionAndChannelStatus().then(
+          (_) => NotificationService.instance.reconcileCachedSchedules(),
+        ),
+      );
       unawaited(_events.refresh());
-      unawaited(NotificationService.instance.reconcileCachedSchedules());
       unawaited(NotificationService.instance.processPendingNavigation());
     }
   }
@@ -183,28 +190,28 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
             fontSize: 11,
           ),
           elevation: 0,
-          items: const [
-            BottomNavigationBarItem(
+          items: [
+            const BottomNavigationBarItem(
               icon: Icon(Icons.home_outlined),
               activeIcon: Icon(Icons.home_outlined),
               label: 'Beranda',
             ),
-            BottomNavigationBarItem(
+            const BottomNavigationBarItem(
               icon: Icon(Icons.calendar_today_outlined),
               activeIcon: Icon(Icons.calendar_today_outlined),
               label: 'Event',
             ),
-            BottomNavigationBarItem(
+            const BottomNavigationBarItem(
               icon: Icon(Icons.description_outlined),
               activeIcon: Icon(Icons.description_outlined),
               label: 'Proposal',
             ),
             BottomNavigationBarItem(
-              icon: Icon(Icons.notifications_none_outlined),
-              activeIcon: Icon(Icons.notifications_none_outlined),
+              icon: _buildNotificationBadgeIcon(Icons.notifications_none_outlined),
+              activeIcon: _buildNotificationBadgeIcon(Icons.notifications_rounded),
               label: 'Notifikasi',
             ),
-            BottomNavigationBarItem(
+            const BottomNavigationBarItem(
               icon: Icon(Icons.person_outline),
               activeIcon: Icon(Icons.person_outline),
               label: 'Profil',
@@ -212,6 +219,22 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildNotificationBadgeIcon(IconData iconData) {
+    return ValueListenableBuilder<int>(
+      valueListenable: NotificationRepository.instance.unreadCount,
+      builder: (_, count, _) {
+        if (count <= 0) return Icon(iconData);
+        return Badge(
+          key: const ValueKey('nav-notification-unread-badge'),
+          backgroundColor: const Color(0xFFDC2626),
+          textColor: Colors.white,
+          label: Text(count > 99 ? '99+' : '$count'),
+          child: Icon(iconData),
+        );
+      },
     );
   }
 }

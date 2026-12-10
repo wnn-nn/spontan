@@ -1,9 +1,15 @@
 package com.spontan.spontan
 
+import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import androidx.core.app.NotificationManagerCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -16,6 +22,7 @@ import javax.crypto.spec.GCMParameterSpec
 class MainActivity : FlutterActivity() {
     companion object {
         private const val CHANNEL_NAME = "com.spontan.spontan/secure_auth_storage"
+        private const val NOTIF_SETTINGS_CHANNEL = "com.spontan.spontan/notification_settings"
         private const val PREFS_NAME = "spontan_secure_auth_prefs"
         private const val KEY_CIPHERTEXT = "jwt_ciphertext_v1"
         private const val KEY_IV = "jwt_iv_v1"
@@ -57,6 +64,87 @@ class MainActivity : FlutterActivity() {
                     result.error("SECURE_STORAGE_ERROR", "Gagal mengakses penyimpanan sesi aman perangkat.", null)
                 }
             }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, NOTIF_SETTINGS_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                try {
+                    when (call.method) {
+                        "getNotificationStatus" -> {
+                            val channelId = call.argument<String>("channelId") ?: "spontan_high_importance"
+                            result.success(readNotificationStatus(channelId))
+                        }
+                        "openNotificationSettings" -> {
+                            openAppNotificationSettings()
+                            result.success(true)
+                        }
+                        "openChannelSettings" -> {
+                            val channelId = call.argument<String>("channelId") ?: "spontan_high_importance"
+                            openNotificationChannelSettings(channelId)
+                            result.success(true)
+                        }
+                        else -> result.notImplemented()
+                    }
+                } catch (_: Exception) {
+                    result.error("NOTIFICATION_SETTINGS_ERROR", "Gagal memeriksa atau membuka setelan notifikasi.", null)
+                }
+            }
+    }
+
+    private fun readNotificationStatus(channelId: String): Map<String, Any> {
+        val appEnabled = NotificationManagerCompat.from(applicationContext).areNotificationsEnabled()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            return mapOf(
+                "appEnabled" to appEnabled,
+                "channelExists" to true,
+                "channelBlocked" to !appEnabled,
+                "channelImportance" to if (appEnabled) 4 else 0,
+                "canHeadsUp" to appEnabled,
+            )
+        }
+        val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val channel = manager.getNotificationChannel(channelId)
+        val channelExists = channel != null
+        val importance = channel?.importance ?: NotificationManager.IMPORTANCE_HIGH
+        val channelBlocked = channelExists && importance == NotificationManager.IMPORTANCE_NONE
+        val canHeadsUp = appEnabled && (!channelExists || importance >= NotificationManager.IMPORTANCE_HIGH)
+        return mapOf(
+            "appEnabled" to appEnabled,
+            "channelExists" to channelExists,
+            "channelBlocked" to channelBlocked,
+            "channelImportance" to importance,
+            "canHeadsUp" to canHeadsUp,
+        )
+    }
+
+    private fun openAppNotificationSettings() {
+        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, applicationContext.packageName)
+            }
+        } else {
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.fromParts("package", applicationContext.packageName, null)
+            }
+        }
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        startActivity(intent)
+    }
+
+    private fun openNotificationChannelSettings(channelId: String) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val intent = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, applicationContext.packageName)
+                putExtra(Settings.EXTRA_CHANNEL_ID, channelId)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            try {
+                startActivity(intent)
+                return
+            } catch (_: Exception) {
+                // Fallback ke setelan notifikasi aplikasi jika OEM menolak channel intent
+            }
+        }
+        openAppNotificationSettings()
     }
 
     private fun getOrCreateSecretKey(): SecretKey {

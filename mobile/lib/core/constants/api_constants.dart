@@ -195,4 +195,6 @@ class ApiConstants {
   static String get events => '$baseUrl/events';
   static String get kebutuhan => '$baseUrl/kebutuhan';
   static String get proposals => '$baseUrl/proposals';
+  static String get notificationDeviceToken =>
+      '$baseUrl/notifications/device-token';
 }

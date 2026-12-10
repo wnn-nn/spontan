@@ -171,9 +171,11 @@ class RouteGenerator {
         );
 
       case AppRoutes.proposalDetail:
-        final proposal = settings.arguments as ProposalModel;
+        final argument = settings.arguments;
         return MaterialPageRoute(
-          builder: (_) => ProposalDetailScreen(proposal: proposal),
+          builder: (_) => argument is ProposalModel
+              ? ProposalDetailScreen(proposal: argument)
+              : _RouteNotFoundScreen(routeName: settings.name),
           settings: settings,
         );
 

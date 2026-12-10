@@ -787,4 +787,72 @@ class ApiService {
       client: client,
     );
   }
+
+  // 17. Notifikasi FCM - POST /api/notifications/device-token
+  static Future<bool> registerDeviceToken(
+    String fcmToken, {
+    String platform = 'android',
+    http.Client? client,
+  }) async {
+    final trimmed = fcmToken.trim();
+    if (trimmed.isEmpty) return false;
+    final token = AuthStorage.cachedToken;
+    if (token == null || token.isEmpty) return false;
+    final requestEpoch = AuthStorage.sessionEpoch;
+    final httpClient = client ?? http.Client();
+    final shouldCloseClient = client == null;
+    try {
+      final response = await httpClient
+          .post(
+            Uri.parse(ApiConstants.notificationDeviceToken),
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+              'Authorization': 'Bearer $token',
+            },
+            body: jsonEncode({'fcm_token': trimmed, 'platform': platform}),
+          )
+          .timeout(_timeout);
+      if (requestEpoch != AuthStorage.sessionEpoch) return false;
+      return response.statusCode >= 200 && response.statusCode < 300;
+    } catch (_) {
+      return false;
+    } finally {
+      if (shouldCloseClient) httpClient.close();
+    }
+  }
+
+  // 18. Notifikasi FCM - DELETE /api/notifications/device-token (dipanggil saat logout)
+  static Future<bool> unregisterDeviceToken({
+    String? fcmToken,
+    String? authToken,
+    http.Client? client,
+  }) async {
+    final jwt = authToken ?? AuthStorage.cachedToken;
+    if (jwt == null || jwt.isEmpty) return false;
+    final httpClient = client ?? http.Client();
+    final shouldCloseClient = client == null;
+    try {
+      final request = http.Request(
+        'DELETE',
+        Uri.parse(ApiConstants.notificationDeviceToken),
+      );
+      request.headers.addAll({
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        'Authorization': 'Bearer $jwt',
+      });
+      if (fcmToken != null && fcmToken.trim().isNotEmpty) {
+        request.body = jsonEncode({'fcm_token': fcmToken.trim()});
+      }
+      final streamed = await httpClient
+          .send(request)
+          .timeout(const Duration(seconds: 2));
+      return streamed.statusCode >= 200 && streamed.statusCode < 300;
+    } catch (_) {
+      return false;
+    } finally {
+      if (shouldCloseClient) httpClient.close();
+    }
+  }
 }
