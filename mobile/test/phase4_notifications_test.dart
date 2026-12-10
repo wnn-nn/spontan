@@ -55,6 +55,10 @@ class FakeDevice implements EventNotificationDevice {
   final shown = <int>[];
   final cancelled = <int>[];
   final displayed = <int>{};
+  String? lastScheduledTitle;
+  String? lastScheduledBody;
+  String? lastPresentedTitle;
+  String? lastPresentedBody;
   Completer<void>? schedulingGate;
   bool throwAfterPresentation = false;
   @override
@@ -68,18 +72,29 @@ class FakeDevice implements EventNotificationDevice {
   Future<void> scheduleEvent(
     int id,
     DateTime due,
-    Map<String, dynamic> payload,
-  ) async {
+    Map<String, dynamic> payload, {
+    String? title,
+    String? body,
+  }) async {
     await schedulingGate?.future;
     pending[id] = Map.of(payload);
     scheduledTimes.add(due);
+    lastScheduledTitle = title;
+    lastScheduledBody = body;
   }
 
   @override
-  Future<bool> presentEvent(int id, Map<String, dynamic> payload) async {
+  Future<bool> presentEvent(
+    int id,
+    Map<String, dynamic> payload, {
+    String? title,
+    String? body,
+  }) async {
     if (!enabled) return false;
     shown.add(id);
     displayed.add(id);
+    lastPresentedTitle = title;
+    lastPresentedBody = body;
     if (throwAfterPresentation) throw StateError('Acknowledgement lost');
     return true;
   }
@@ -642,6 +657,167 @@ void main() {
           const ValueKey('notification-unavailable-deadline_event:1:8:1:2026-12-25'),
         ),
         findsNothing,
+      );
+    },
+  );
+
+  test(
+    'T-NOTIF-FL-01 koordinator mengirim judul & isi event relevan ke scheduleEvent dan presentEvent',
+    () async {
+      await coordinator.sync('1', [fixture(status: 'draft', version: 0)]);
+      expect(device.lastScheduledTitle, equals('Pengingat Event H-7'));
+      expect(device.lastScheduledBody, contains('Seminar Teknologi Kampus'));
+      expect(device.lastScheduledBody, contains('2026-12-20'));
+
+      await coordinator.sync('1', [fixture(status: 'aktif', version: 1)]);
+      expect(device.lastPresentedTitle, equals('Status event diperbarui'));
+      expect(device.lastPresentedBody, contains('Seminar Teknologi Kampus'));
+      expect(device.lastPresentedBody, contains('Aktif'));
+    },
+  );
+
+  test(
+    'T-NOTIF-FL-02 NotificationRepository.unreadCount selalu sinkron dan mengurutkan occurred_at terbaru dulu',
+    () async {
+      expect(repo.unreadCount.value, equals(0));
+      repo.addNotification(
+        title: 'Lama',
+        message: 'Item pertama',
+        type: 'event_status',
+        businessKey: 'k-old',
+        occurredAt: DateTime.parse('2026-12-08T01:00:00Z'),
+      );
+      repo.addNotification(
+        title: 'Baru',
+        message: 'Item kedua',
+        type: 'event_status',
+        businessKey: 'k-new',
+        occurredAt: DateTime.parse('2026-12-09T05:00:00Z'),
+      );
+      expect(repo.unreadCount.value, equals(2));
+
+      await repo.markRead('k-old');
+      expect(repo.unreadCount.value, equals(1));
+
+      await repo.markAllRead();
+      expect(repo.unreadCount.value, equals(0));
+
+      await repo.initLocalStorage(prefs: prefs);
+      expect(repo.notifications.value.first['id'], equals('k-new'));
+      expect(repo.unreadCount.value, equals(0));
+    },
+  );
+
+  testWidgets(
+    'T-NOTIF-FL-03 NotificationScreen menampilkan banner ramah izin/channel dan memformat waktu dinamis dari occurred_at',
+    (tester) async {
+      final service = NotificationService.instance;
+      addTearDown(() {
+        service.deviceStatus.value = null;
+        service.authorizationStatus.value = null;
+      });
+
+      final nowRef = DateTime.parse('2026-12-10T10:00:00Z');
+      expect(
+        NotificationScreen.formatNotificationTime({
+          'occurred_at': '2026-12-10T09:55:00Z',
+        }, now: nowRef),
+        equals('5 menit lalu'),
+      );
+      expect(
+        NotificationScreen.formatNotificationTime({
+          'occurred_at': '2026-12-10T07:00:00Z',
+        }, now: nowRef),
+        equals('3 jam lalu'),
+      );
+
+      service.deviceStatus.value = const NotificationDeviceStatus(
+        appEnabled: false,
+        channelExists: true,
+        channelBlocked: true,
+        channelImportance: 0,
+        canHeadsUp: false,
+      );
+
+      await tester.pumpWidget(const MaterialApp(home: NotificationScreen()));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Notifikasi perangkat belum aktif'), findsOneWidget);
+      expect(find.text('Aktifkan Notifikasi'), findsOneWidget);
+
+      service.deviceStatus.value = const NotificationDeviceStatus(
+        appEnabled: true,
+        channelExists: true,
+        channelBlocked: false,
+        channelImportance: 2,
+        canHeadsUp: false,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Pop-up notifikasi dibatasi perangkat'), findsOneWidget);
+      expect(find.text('Buka Setelan Notifikasi'), findsOneWidget);
+
+      service.deviceStatus.value = const NotificationDeviceStatus(
+        appEnabled: true,
+        channelExists: true,
+        channelBlocked: false,
+        channelImportance: 5,
+        canHeadsUp: true,
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('notification-permission-banner')),
+        findsNothing,
+      );
+    },
+  );
+
+  test(
+    'T-NOTIF-FL-04 NotificationPayload mendukung sponsor_matching dan RouteGenerator aman untuk proposalDetail non-model',
+    () {
+      final parsed = NotificationPayload.parse({
+        'v': 2,
+        'type': 'sponsor_matching',
+        'ownerId': '1',
+        'eventId': '7',
+        'businessKey': 'matching:1:7',
+      });
+      expect(parsed, isNotNull);
+      expect(parsed!.isSponsorMatching, isTrue);
+      expect(parsed.eventId, equals('7'));
+
+      final route = RouteGenerator.onGenerateRoute(
+        const RouteSettings(
+          name: AppRoutes.proposalDetail,
+          arguments: 'bukan-proposal-model',
+        ),
+      );
+      expect(route, isA<MaterialPageRoute<dynamic>>());
+    },
+  );
+
+  test(
+    'T-NOTIF-FL-05 ApiService.registerDeviceToken dan SessionData.signOut mencabut token perangkat dengan aman',
+    () async {
+      final requests = <String>[];
+      final client = MockClient((req) async {
+        requests.add('${req.method} ${req.url.path}');
+        return http.Response(jsonEncode({'success': true}), 200);
+      });
+
+      await http.runWithClient(() async {
+        const deviceToken = 'fcm-flutter-token-spontan-2411521001';
+        NotificationService.instance.fcmToken.value = deviceToken;
+        final ok = await ApiService.registerDeviceToken(deviceToken);
+        expect(ok, isTrue);
+        await SessionData.signOut();
+      }, () => client);
+
+      expect(
+        requests,
+        containsAll([
+          'POST /api/notifications/device-token',
+          'DELETE /api/notifications/device-token',
+        ]),
       );
     },
   );

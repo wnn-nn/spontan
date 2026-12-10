@@ -37,7 +37,7 @@ async function main() {
     check('P6 bootstrap default creates no demo credentials', emptyUsers.total === 0);
     await require('./initDb')();
     const [schemaTables] = await pool.query('SHOW TABLES');
-    check('P6 additive bootstrap can be rerun without data loss', schemaTables.length === 6);
+    check('P6 additive bootstrap can be rerun without data loss', schemaTables.length === 7);
     server = require('../server').startServer({ port: 0, host: '127.0.0.1' });
     await new Promise((resolve, reject) => { server.once('listening', resolve); server.once('error', reject); });
     const base = `http://127.0.0.1:${server.address().port}/api`;
@@ -192,6 +192,91 @@ async function main() {
         historyAfterArchive.json.data[0].status === 'Cancelled' &&
         archivedPdfAfter.status === 200 &&
         archivedPdfAfter.bytes.equals(pdf)
+    );
+
+    // T-NOTIF-BE: Device token lifecycle, cross-account transfer, fail-safe FCM push & logout revoke
+    const fcmPushService = require('../services/fcmPushService');
+    const badTokenRes = await request('POST', '/notifications/device-token', { fcm_token: 'short' }, a.token);
+    check('T-NOTIF-BE-01 invalid fcm_token rejected with 400', badTokenRes.status === 400);
+
+    const sharedDeviceToken = 'fcm-test-device-token-spontan-2411521001-0001';
+    const regA = await request(
+      'POST',
+      '/notifications/device-token',
+      { fcm_token: sharedDeviceToken, platform: 'android' },
+      a.token
+    );
+    const statusA1 = await request('GET', '/notifications/push-status', null, a.token);
+    check(
+      'T-NOTIF-BE-02 register device token binds to account A and targets project notifikasi-2411521001',
+      regA.status === 200 &&
+        regA.json.data?.projectId === 'notifikasi-2411521001' &&
+        statusA1.status === 200 &&
+        statusA1.json.data?.activeDevices === 1
+    );
+
+    // Transfer same physical device token from A to B (prevents cross-account push leaks)
+    const regB = await request(
+      'POST',
+      '/notifications/device-token',
+      { fcm_token: sharedDeviceToken, platform: 'android' },
+      b.token
+    );
+    const statusA2 = await request('GET', '/notifications/push-status', null, a.token);
+    const statusB1 = await request('GET', '/notifications/push-status', null, b.token);
+    check(
+      'T-NOTIF-BE-03 device token reassigned atomically from account A to account B',
+      regB.status === 200 &&
+        statusA2.json.data?.activeDevices === 0 &&
+        statusB1.json.data?.activeDevices === 1
+    );
+
+    const bEventId = otherEvent.json.data.id_event;
+    // Verify FCM push dispatch & invalid token pruning via injectable test transport
+    const dispatched = [];
+    fcmPushService.setPushTransportForTesting(async (packet) => {
+      dispatched.push(packet);
+      return { sent: packet.tokens.length, invalidTokens: [] };
+    });
+    try {
+      const bEventRes = await request(
+        'PUT',
+        `/events/${bEventId}`,
+        { status: 'aktif' },
+        b.token
+      );
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      check(
+        'T-NOTIF-BE-04 event status transition dispatches scoped FCM data payload with relevant title/body',
+        bEventRes.status === 200 &&
+          dispatched.length === 1 &&
+          dispatched[0].data.ownerId === String(b.user.id_user) &&
+          dispatched[0].data.eventId === String(bEventId) &&
+          dispatched[0].data.title === 'Status event diperbarui' &&
+          dispatched[0].data.body.includes('Aktif')
+      );
+    } finally {
+      fcmPushService.resetFcmStateForTesting();
+    }
+
+    // Revoke token on logout & verify fail-safe no-op without credentials
+    const revokeB = await request(
+      'DELETE',
+      '/notifications/device-token',
+      { fcm_token: sharedDeviceToken },
+      b.token
+    );
+    const statusB2 = await request('GET', '/notifications/push-status', null, b.token);
+    const noOpResult = await fcmPushService.sendPushToUser(b.user.id_user, {
+      type: 'event_status',
+      eventId: String(bEventId),
+    });
+    check(
+      'T-NOTIF-BE-05 logout revokes device token and push service stays fail-safe without credentials',
+      revokeB.status === 200 &&
+        revokeB.json.data?.removed === 1 &&
+        statusB2.json.data?.activeDevices === 0 &&
+        noOpResult.skipped === true
     );
   } finally {
     if (server) await new Promise((resolve) => server.close(resolve));

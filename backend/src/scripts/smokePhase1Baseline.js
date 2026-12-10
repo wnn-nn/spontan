@@ -119,10 +119,11 @@ async function main() {
     clockRef: clock.today,
     silent: true,
   });
+  const expectedTestTables = [...expectedTables, 'user_device_tokens'].sort();
   const testSchema = await inspectDbCounts(TEST_DB);
   record(
-    `[Schema Test Isolated] \`${TEST_DB}\` siap dengan 6 tabel & seed deterministik (2 user, 5 event, 3 proposal)`,
-    JSON.stringify(testSchema.tableNames) === JSON.stringify(expectedTables) &&
+    `[Schema Test Isolated] \`${TEST_DB}\` siap dengan 7 tabel & seed deterministik (2 user, 5 event, 3 proposal)`,
+    JSON.stringify(testSchema.tableNames) === JSON.stringify(expectedTestTables) &&
       testSchema.counts.users === 2 &&
       testSchema.counts.events === 5 &&
       testSchema.counts.proposals === 3,
