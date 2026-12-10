@@ -1,6 +1,6 @@
 {
-  "started_at": "2026-12-09T20:44:05.797Z",
-  "database": "spontan_phase5_18088_1796849045668_test",
+  "started_at": "2026-12-10T01:17:01.121Z",
+  "database": "spontan_phase5_9648_1796865421040_test",
   "transport": "production Express HTTP + MySQL + media",
   "checks": [
     {
@@ -153,6 +153,26 @@
     {
       "name": "T-NEW-06 deleting event with Cancelled proposal archives event and preserves history + private PDF",
       "passed": true
+    },
+    {
+      "name": "T-NOTIF-BE-01 invalid fcm_token rejected with 400",
+      "passed": true
+    },
+    {
+      "name": "T-NOTIF-BE-02 register device token binds to account A and targets project notifikasi-2411521001",
+      "passed": true
+    },
+    {
+      "name": "T-NOTIF-BE-03 device token reassigned atomically from account A to account B",
+      "passed": true
+    },
+    {
+      "name": "T-NOTIF-BE-04 event status transition dispatches scoped FCM data payload with relevant title/body",
+      "passed": true
+    },
+    {
+      "name": "T-NOTIF-BE-05 logout revokes device token and push service stays fail-safe without credentials",
+      "passed": true
     }
   ],
   "entities": {
@@ -167,6 +187,6 @@
     "proposals": 1,
     "managed_pdf_files": 1
   },
-  "finished_at": "2026-12-09T20:44:13.263Z",
+  "finished_at": "2026-12-10T01:17:04.428Z",
   "cleaned_up": true
 }
