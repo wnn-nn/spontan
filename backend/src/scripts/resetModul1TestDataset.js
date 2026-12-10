@@ -36,7 +36,7 @@ function assertSafeTestDbName(dbName) {
   }
 }
 
-async function assertSafeTestMediaDir(target) {
+async function assertSafeTestMediaDir(target, { lstatImpl = lstat } = {}) {
   const workspace = path.resolve(__dirname, '../../..');
   const resolved = path.resolve(target);
   const normalize = (value) => process.platform === 'win32' ? value.toLowerCase() : value;
@@ -49,7 +49,7 @@ async function assertSafeTestMediaDir(target) {
   let cursor = workspace;
   for (const part of path.relative(workspace, resolved).split(path.sep)) {
     cursor = path.join(cursor, part);
-    try { if ((await lstat(cursor)).isSymbolicLink()) throw new Error('Media reset tidak boleh melewati symlink/junction.'); }
+    try { if ((await lstatImpl(cursor)).isSymbolicLink()) throw new Error('Media reset tidak boleh melewati symlink/junction.'); }
     catch (error) { if (error.code !== 'ENOENT') throw error; }
   }
   return resolved;

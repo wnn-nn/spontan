@@ -50,8 +50,33 @@ test('P1 fixture media reset rejects workspace, traversal and junction targets',
   const link = path.join(fixture, 'link');
   try {
     await fs.mkdir(target);
-    await fs.symlink(target, link, process.platform === 'win32' ? 'junction' : 'dir');
-    await assert.rejects(assertSafeTestMediaDir(path.join(link, 'fixture')));
+    let createdRealLink = false;
+    try {
+      await fs.symlink(target, link, process.platform === 'win32' ? 'junction' : 'dir');
+      createdRealLink = true;
+    } catch (error) {
+      if (error.code !== 'EPERM' && error.code !== 'EACCES') throw error;
+    }
+    if (createdRealLink) {
+      await assert.rejects(
+        assertSafeTestMediaDir(path.join(link, 'fixture')),
+        /symlink\/junction/i,
+      );
+    } else {
+      const normalizedLink = process.platform === 'win32' ? link.toLowerCase() : link;
+      await assert.rejects(
+        assertSafeTestMediaDir(path.join(link, 'fixture'), {
+          lstatImpl: async (cursor) => {
+            const normalizedCursor = process.platform === 'win32' ? cursor.toLowerCase() : cursor;
+            if (normalizedCursor === normalizedLink) {
+              return { isSymbolicLink: () => true };
+            }
+            return fs.lstat(cursor);
+          },
+        }),
+        /symlink\/junction/i,
+      );
+    }
   } finally {
     await fs.unlink(link).catch((error) => { if (error.code !== 'ENOENT') throw error; });
     await fs.rmdir(target);

@@ -1,8 +1,9 @@
-// Opt-in test against the existing local API/MySQL. Creates only disposable
-// fixtures; removes those exact fixtures afterwards. No schema changes.
+// Opt-in test against a local API/MySQL instance (defaults to http://127.0.0.1:5000/api,
+// or set SPONTAN_API_BASE_URL + DB_NAME=*_test for an isolated test server).
+// Creates only disposable fixtures and removes those exact fixtures afterwards.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { randomUUID } = require('node:crypto');
+const { randomInt, randomUUID } = require('node:crypto');
 const { readFile, unlink } = require('node:fs/promises');
 const path = require('node:path');
 
@@ -12,9 +13,10 @@ test('poster multipart persists, can be read again, and stays optional', {
 }, async () => {
   const pool = require('../src/config/database');
   const { posterDirectory } = require('../src/middleware/eventPosterUpload');
-  const base = 'http://127.0.0.1:5000/api';
+  const base = (process.env.SPONTAN_API_BASE_URL || 'http://127.0.0.1:5000/api').replace(/\/+$/, '');
   const email = `poster-test-${randomUUID()}@example.invalid`;
   const password = randomUUID();
+  const nim = `99${String(randomInt(10000000, 99999999))}`;
   let created = false;
   let reference;
   const request = async (url, options) => {
@@ -27,7 +29,14 @@ test('poster multipart persists, can be read again, and stays optional', {
     const account = await request(`${base}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ nama: 'Uji Kamera Poster', email, password }),
+      body: JSON.stringify({
+        nama: 'Uji Kamera Poster',
+        email,
+        password,
+        confirm_password: password,
+        nim,
+        program_studi: 'Sistem Informasi',
+      }),
     });
     created = true;
     const headers = { Authorization: `Bearer ${account.token}` };
@@ -56,6 +65,7 @@ test('poster multipart persists, can be read again, and stays optional', {
     assert.equal(reopened.data.poster_event, reference);
     const image = await fetch(`${base}/${reference}`);
     assert.equal(image.status, 200);
+    assert.equal(image.headers.get('x-content-type-options'), 'nosniff');
     assert.deepEqual(Buffer.from(await image.arrayBuffer()), bytes);
     const [rows] = await pool.query(
       'SELECT poster_event FROM events WHERE id_event = ? AND id_pembuat = ?',
@@ -78,7 +88,9 @@ test('poster multipart persists, can be read again, and stays optional', {
         await pool.query('DELETE FROM users WHERE email = ?', [email]);
       }
       if (reference && /^event-posters\/[a-f0-9-]{36}\.png$/.test(reference)) {
-        await unlink(path.join(posterDirectory, path.basename(reference)));
+        await unlink(path.join(posterDirectory, path.basename(reference))).catch((error) => {
+          if (error.code !== 'ENOENT') throw error;
+        });
       }
     } finally {
       await pool.end();

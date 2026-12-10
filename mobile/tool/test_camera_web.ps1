@@ -3,6 +3,18 @@
 # No SDK files are modified; only files created by this script are removed.
 $ErrorActionPreference = 'Stop'
 $projectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$noProxyEntries = @()
+$existingNoProxy = @($env:NO_PROXY, $env:no_proxy | Where-Object { $_ } | Select-Object -First 1)
+if ($existingNoProxy.Count -gt 0 -and -not [string]::IsNullOrWhiteSpace($existingNoProxy[0])) {
+    $noProxyEntries = @($existingNoProxy[0] -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+}
+foreach ($hostEntry in @('127.0.0.1', 'localhost')) {
+    if ($noProxyEntries -notcontains $hostEntry) {
+        $noProxyEntries += $hostEntry
+    }
+}
+$env:NO_PROXY = ($noProxyEntries -join ',')
+$env:no_proxy = $env:NO_PROXY
 $flutter = (Get-Command flutter -ErrorAction Stop).Source
 $flutterRoot = (Resolve-Path (Join-Path (Split-Path $flutter) '..')).Path
 $assetRoot = [IO.Path]::GetFullPath((Join-Path $projectRoot 'test/canvaskit'))
