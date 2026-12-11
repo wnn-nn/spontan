@@ -242,7 +242,7 @@ void main() {
     test('CRUD bookmark remote, isolasi akun, dan event tidak tersedia', () async {
       final repo = SponsorRepository.instance;
       repo.resetSession();
-      EventCacheScope.setVisibleEvents(const {'10'});
+      EventCacheScope.snapshot(const {'10'});
 
       final remoteStore = <SponsorTersimpanModel>[];
       repo.remoteBookmarkCreator = (eventId, sponsorId, catatan) async {
@@ -320,7 +320,7 @@ void main() {
         topSponsorName: 'PT Telkom Indonesia',
       );
 
-      final matchingNotifs = notifRepo.currentItems
+      final matchingNotifs = notifRepo.notifications.value
           .where((n) => n['type'] == 'matching')
           .toList();
       expect(matchingNotifs.length, 1);
@@ -342,7 +342,7 @@ void main() {
           alasanPembatalan: 'Sudah dapat sponsor lain',
         ),
       );
-      final cancelledNotifs = notifRepo.currentItems
+      final cancelledNotifs = notifRepo.notifications.value
           .where((n) => n['type'] == 'cancelled')
           .toList();
       expect(cancelledNotifs.length, 1);

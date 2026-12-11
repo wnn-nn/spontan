@@ -424,6 +424,26 @@ void main() {
               200,
             );
           }
+          if (request.url.path.endsWith('/saved-sponsors')) {
+            if (request.method == 'POST') {
+              final body = jsonDecode(request.body) as Map<String, dynamic>;
+              return http.Response(
+                jsonEncode({
+                  'success': true,
+                  'data': {
+                    'id': 501,
+                    'id_user': 1,
+                    'id_event': int.tryParse(body['id_event'].toString()) ?? 101,
+                    'id_sponsor': body['id_sponsor'],
+                    'catatan': body['catatan'],
+                    'created_at': '2026-12-10T00:00:00.000Z',
+                  },
+                }),
+                201,
+              );
+            }
+            return http.Response(jsonEncode({'success': true, 'data': []}), 200);
+          }
           if (request.url.path.endsWith('/events')) {
             return http.Response(
               jsonEncode({'success': true, 'data': remoteEvents}),

@@ -41,6 +41,9 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
     NotificationService.instance.navigationNotice.addListener(
       _showNavigationNotice,
     );
+    NotificationService.instance.requestedTabIndex.addListener(
+      _handleRequestedTab,
+    );
     _notificationTick = Timer.periodic(const Duration(minutes: 1), (_) {
       if (!_sessionReady ||
           _signingOut ||
@@ -52,7 +55,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
         unawaited(_events.refresh());
       }
     });
-    _currentIndex = widget.initialIndex;
+    _currentIndex =
+        NotificationService.instance.consumeRequestedTab() ?? widget.initialIndex;
     AuthStorage.expiredSession.addListener(_handleExpiredSession);
     unawaited(_bootstrapSession());
   }
@@ -96,6 +100,9 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
     NotificationService.instance.navigationNotice.removeListener(
       _showNavigationNotice,
     );
+    NotificationService.instance.requestedTabIndex.removeListener(
+      _handleRequestedTab,
+    );
     AuthStorage.expiredSession.removeListener(_handleExpiredSession);
     EventStore.unbindActiveInstance(_events);
     _events.dispose();
@@ -113,6 +120,15 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
       unawaited(_events.refresh());
       unawaited(NotificationService.instance.processPendingNavigation());
     }
+  }
+
+  void _handleRequestedTab() {
+    final target = NotificationService.instance.consumeRequestedTab();
+    if (!mounted || target == null) return;
+    if (target < 0 || target > 4) return;
+    setState(() {
+      _currentIndex = target;
+    });
   }
 
   void _showNavigationNotice() {

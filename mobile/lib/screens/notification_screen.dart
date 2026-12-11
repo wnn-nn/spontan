@@ -62,15 +62,14 @@ class NotificationScreen extends StatelessWidget {
                   .requestOrOpenNotificationSettings();
             },
           ),
-          if (kDebugMode)
-            IconButton(
-              tooltip: 'Status Perangkat FCM',
-              icon: const Icon(
-                Icons.phonelink_setup_rounded,
-                color: AppColors.textPrimary,
-              ),
-              onPressed: () => _showFcmStatusSheet(context),
+          IconButton(
+            tooltip: 'Status Perangkat FCM',
+            icon: const Icon(
+              Icons.phonelink_setup_rounded,
+              color: AppColors.textPrimary,
             ),
+            onPressed: () => _showFcmStatusSheet(context),
+          ),
         ],
       ),
       body: ValueListenableBuilder<List<Map<String, dynamic>>>(

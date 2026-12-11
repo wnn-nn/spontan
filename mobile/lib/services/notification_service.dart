@@ -116,7 +116,7 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
             icon: NotificationService.androidSmallIcon,
             ticker: 'Notifikasi SPONTAN',
             category: AndroidNotificationCategory.status,
-            visibility: NotificationVisibility.private,
+            visibility: NotificationVisibility.public,
             autoCancel: true,
             showWhen: true,
             onlyAlertOnce: true,
@@ -188,7 +188,19 @@ class NotificationService implements EventNotificationDevice {
   String? _lastSyncedOwner;
   Map<String, dynamic>? _pendingNavigationData;
   final ValueNotifier<String?> navigationNotice = ValueNotifier(null);
+  final ValueNotifier<int?> requestedTabIndex = ValueNotifier<int?>(null);
   EventNotificationCoordinator? _coordinator;
+
+  int? consumeRequestedTab() {
+    final target = requestedTabIndex.value;
+    requestedTabIndex.value = null;
+    return target;
+  }
+
+  void openMainTab(int index) {
+    navigatorKey.currentState?.popUntil((route) => route.isFirst);
+    requestedTabIndex.value = index;
+  }
 
   EventNotificationCoordinator get _eventNotifications =>
       _coordinator ??= EventNotificationCoordinator(
@@ -534,19 +546,55 @@ class NotificationService implements EventNotificationDevice {
     RemoteMessage message, {
     bool showForegroundPopup = false,
   }) {
+    final rawOwner =
+        (message.data['ownerId'] ?? message.data['owner_user_id'])?.toString();
+    final hasForeignOwner = rawOwner != null &&
+        rawOwner.isNotEmpty &&
+        rawOwner != 'demo' &&
+        rawOwner != _verifiedOwner;
+    final rawVersion = message.data['v'];
+    final hasUnsupportedVersion =
+        rawVersion != null && ![1, 2, '1', '2'].contains(rawVersion);
+
     final payload = NotificationPayload.parse(message.data);
     if (payload != null &&
         (payload.isEvent ||
             (!payload.isSponsorMatching && _verifiedOwner != null))) {
       unawaited(_recordScopedMessage(payload));
+      if (showForegroundPopup &&
+          message.notification != null &&
+          !hasForeignOwner &&
+          !hasUnsupportedVersion) {
+        final title = message.notification?.title?.trim();
+        final body = message.notification?.body?.trim();
+        final popupKey =
+            'fcm:${_verifiedOwner ?? 'guest'}:${message.messageId ?? DateTime.now().microsecondsSinceEpoch}';
+        unawaited(
+          _presentForegroundMessageIfAllowed(
+            businessKey: popupKey,
+            message: message,
+            title: (title != null && title.isNotEmpty)
+                ? title
+                : 'Pembaruan SPONTAN',
+            body: (body != null && body.isNotEmpty)
+                ? body
+                : 'Buka aplikasi untuk melihat pembaruan akun Anda.',
+          ),
+        );
+      }
       return;
     }
+
+    final isConsoleNotification =
+        message.notification != null && !hasForeignOwner && !hasUnsupportedVersion;
+
     // Legacy standalone/demo proposal notifications remain compatible. Real
     // accounts always validate entity ownership before accepting display text.
     if (AuthStorage.cachedToken != null &&
         (_verifiedOwner == null ||
-            payload == null ||
-            (payload.ownerId != null && payload.ownerId != _verifiedOwner))) {
+            hasForeignOwner ||
+            hasUnsupportedVersion ||
+            (payload == null && !isConsoleNotification))) {
       return;
     }
     final messageId = message.messageId;
@@ -567,7 +615,8 @@ class NotificationService implements EventNotificationDevice {
     final rawType =
         (message.data['notifType'] ??
                 message.data['status'] ??
-                message.data['type'])
+                message.data['type'] ??
+                message.data['target'])
             ?.toString()
             .toLowerCase();
 
@@ -579,6 +628,11 @@ class NotificationService implements EventNotificationDevice {
             ? null
             : 'fcm:${NotificationRepository.instance.ownerId}:$messageId');
 
+    final storedPayload = payload?.toJson() ??
+        (message.data.isNotEmpty
+            ? Map<String, dynamic>.from(message.data)
+            : <String, dynamic>{'target': 'notifications'});
+
     NotificationRepository.instance.addNotification(
       title: title,
       message: body,
@@ -586,7 +640,7 @@ class NotificationService implements EventNotificationDevice {
       eventId: payload?.eventId,
       proposalId: payload?.proposalId,
       businessKey: businessKey,
-      payload: payload?.toJson(),
+      payload: storedPayload,
     );
 
     if (showForegroundPopup) {
@@ -748,7 +802,7 @@ class NotificationService implements EventNotificationDevice {
   }
 
   /// Menampilkan pop-up notifikasi sistem (heads-up) native Android dengan judul & isi relevan
-  /// saat perangkat terbuka, serta menyembunyikan detail di lockscreen via `visibility: private`.
+  /// saat perangkat terbuka maupun saat layar terkunci.
   Future<bool> _showHeadsUpNotification(
     RemoteMessage message, {
     int? notificationId,
@@ -768,6 +822,9 @@ class NotificationService implements EventNotificationDevice {
     final body = (rawBody != null && rawBody.trim().isNotEmpty)
         ? rawBody.trim()
         : 'Buka aplikasi untuk melihat pembaruan akun Anda.';
+    final tapPayload = message.data.isEmpty
+        ? const <String, dynamic>{'target': 'notifications'}
+        : message.data;
 
     try {
       await _localNotifications.show(
@@ -784,7 +841,7 @@ class NotificationService implements EventNotificationDevice {
             icon: androidSmallIcon,
             ticker: title,
             category: AndroidNotificationCategory.status,
-            visibility: NotificationVisibility.private,
+            visibility: NotificationVisibility.public,
             autoCancel: true,
             showWhen: true,
             onlyAlertOnce: true,
@@ -792,7 +849,7 @@ class NotificationService implements EventNotificationDevice {
             enableVibration: true,
           ),
         ),
-        payload: message.data.isEmpty ? null : jsonEncode(message.data),
+        payload: jsonEncode(tapPayload),
       );
       return true;
     } catch (e) {
@@ -814,19 +871,100 @@ class NotificationService implements EventNotificationDevice {
       _pendingNavigationData = Map.of(data);
       return;
     }
-    final payload = NotificationPayload.parse(data);
     final owner = _verifiedOwner;
     final epoch = AuthStorage.sessionEpoch;
-    if (payload == null ||
-        (payload.ownerId != null && payload.ownerId != owner)) {
+    final rawVersion = data['v'];
+    if (rawVersion != null && ![1, 2, '1', '2'].contains(rawVersion)) {
       navigationNotice.value =
           'Notifikasi ini tidak tersedia untuk akun aktif.';
       return;
     }
+    final explicitOwner =
+        (data['ownerId'] ?? data['owner_user_id'])?.toString().trim();
+    if (explicitOwner != null &&
+        explicitOwner.isNotEmpty &&
+        explicitOwner != 'demo' &&
+        explicitOwner != owner) {
+      navigationNotice.value =
+          'Notifikasi ini tidak tersedia untuk akun aktif.';
+      return;
+    }
+
+    final payload = NotificationPayload.parse(data);
+    final rawEventId =
+        payload?.eventId ?? (data['eventId'] ?? data['event_id'])?.toString().trim();
+    final parsedEventId = rawEventId != null ? int.tryParse(rawEventId) : null;
+    final rawProposalId =
+        payload?.proposalId ??
+        (data['proposalId'] ?? data['proposal_id'])?.toString().trim();
+    final rawKey =
+        payload?.businessKey ??
+        (data['businessKey'] ?? data['business_key'])?.toString().trim();
+
+    Future<void> markTapRead() async {
+      if (rawKey != null && rawKey.isNotEmpty) {
+        await NotificationRepository.instance.markRead(rawKey);
+      }
+    }
+
     try {
-      if (payload.isEvent ||
-          (payload.isSponsorMatching && payload.eventId != null)) {
-        final event = await ApiService.getEvent(int.parse(payload.eventId!));
+      if (payload != null) {
+        if (payload.isEvent ||
+            (payload.isSponsorMatching && payload.eventId != null)) {
+          final event = await ApiService.getEvent(int.parse(payload.eventId!));
+          if (epoch != AuthStorage.sessionEpoch || owner != _verifiedOwner) {
+            return;
+          }
+          if ('${event.idPembuat}' != owner) throw StateError('Owner mismatch');
+          await onEventsConfirmed([event], completeSnapshot: false);
+          if (epoch != AuthStorage.sessionEpoch || owner != _verifiedOwner) {
+            return;
+          }
+          await markTapRead();
+          if (epoch != AuthStorage.sessionEpoch || owner != _verifiedOwner) {
+            return;
+          }
+          navigatorKey.currentState?.pushNamed(
+            AppRoutes.eventDetail,
+            arguments: event.idEvent,
+          );
+          return;
+        }
+        if (payload.isSponsorMatching) {
+          await markTapRead();
+          navigatorKey.currentState?.pushNamed(AppRoutes.savedSponsors);
+          return;
+        }
+        // Refresh even when a cached proposal exists. A stale cache cannot prove
+        // current ownership or that the proposal still exists after deletion.
+        await ProposalRepository.instance.refreshProposalStatuses();
+        if (epoch != AuthStorage.sessionEpoch || owner != _verifiedOwner) return;
+        if (ProposalRepository.instance.lastSyncUsedFallback) {
+          navigationNotice.value =
+              'Belum dapat memverifikasi proposal. Periksa koneksi lalu coba lagi.';
+          return;
+        }
+        final proposal = await ProposalRepository.instance.getById(
+          payload.proposalId!,
+        );
+        if (proposal != null) {
+          await markTapRead();
+          if (epoch != AuthStorage.sessionEpoch || owner != _verifiedOwner) {
+            return;
+          }
+          navigatorKey.currentState?.pushNamed(
+            AppRoutes.proposalDetail,
+            arguments: proposal,
+          );
+          return;
+        }
+        navigationNotice.value =
+            'Proposal sudah tidak tersedia untuk akun aktif.';
+        return;
+      }
+
+      if (parsedEventId != null && parsedEventId > 0) {
+        final event = await ApiService.getEvent(parsedEventId);
         if (epoch != AuthStorage.sessionEpoch || owner != _verifiedOwner) {
           return;
         }
@@ -835,9 +973,7 @@ class NotificationService implements EventNotificationDevice {
         if (epoch != AuthStorage.sessionEpoch || owner != _verifiedOwner) {
           return;
         }
-        if (payload.businessKey != null) {
-          await NotificationRepository.instance.markRead(payload.businessKey!);
-        }
+        await markTapRead();
         if (epoch != AuthStorage.sessionEpoch || owner != _verifiedOwner) {
           return;
         }
@@ -847,40 +983,75 @@ class NotificationService implements EventNotificationDevice {
         );
         return;
       }
-      if (payload.isSponsorMatching) {
-        if (payload.businessKey != null) {
-          await NotificationRepository.instance.markRead(payload.businessKey!);
+
+      if (rawProposalId != null && rawProposalId.isNotEmpty) {
+        await ProposalRepository.instance.refreshProposalStatuses();
+        if (epoch != AuthStorage.sessionEpoch || owner != _verifiedOwner) return;
+        final proposal = await ProposalRepository.instance.getById(rawProposalId);
+        if (proposal != null) {
+          await markTapRead();
+          if (epoch != AuthStorage.sessionEpoch || owner != _verifiedOwner) {
+            return;
+          }
+          navigatorKey.currentState?.pushNamed(
+            AppRoutes.proposalDetail,
+            arguments: proposal,
+          );
+          return;
         }
+      }
+
+      final hint = (data['route'] ??
+              data['target'] ??
+              data['screen'] ??
+              data['page'] ??
+              data['type'] ??
+              '')
+          .toString()
+          .trim()
+          .toLowerCase();
+
+      await markTapRead();
+      if (epoch != AuthStorage.sessionEpoch || owner != _verifiedOwner) return;
+
+      if (hint == AppRoutes.savedSponsors ||
+          hint == 'saved_sponsors' ||
+          hint == 'saved-sponsors' ||
+          hint == 'sponsor' ||
+          hint == 'sponsors') {
         navigatorKey.currentState?.pushNamed(AppRoutes.savedSponsors);
         return;
       }
-      // Refresh even when a cached proposal exists. A stale cache cannot prove
-      // current ownership or that the proposal still exists after deletion.
-      await ProposalRepository.instance.refreshProposalStatuses();
-      if (epoch != AuthStorage.sessionEpoch || owner != _verifiedOwner) return;
-      if (ProposalRepository.instance.lastSyncUsedFallback) {
-        navigationNotice.value =
-            'Belum dapat memverifikasi proposal. Periksa koneksi lalu coba lagi.';
+      if (hint == '/proposals' ||
+          hint == 'proposals' ||
+          hint == 'proposal' ||
+          hint == 'proposal_list' ||
+          hint == 'submitted' ||
+          hint == 'accepted' ||
+          hint == 'rejected' ||
+          hint == 'cancelled') {
+        openMainTab(2);
         return;
       }
-      final proposal = await ProposalRepository.instance.getById(
-        payload.proposalId!,
-      );
-      if (proposal != null) {
-        if (payload.businessKey != null) {
-          await NotificationRepository.instance.markRead(payload.businessKey!);
-        }
-        if (epoch != AuthStorage.sessionEpoch || owner != _verifiedOwner) {
-          return;
-        }
-        navigatorKey.currentState?.pushNamed(
-          AppRoutes.proposalDetail,
-          arguments: proposal,
-        );
+      if (hint == AppRoutes.eventList ||
+          hint == 'events' ||
+          hint == 'event' ||
+          hint == 'event_list' ||
+          hint == 'event_status' ||
+          hint == 'deadline_event' ||
+          hint == 'reminder') {
+        openMainTab(1);
         return;
       }
-      navigationNotice.value =
-          'Proposal sudah tidak tersedia untuk akun aktif.';
+      if (hint == '/profile' || hint == 'profile' || hint == 'profil') {
+        openMainTab(4);
+        return;
+      }
+      if (hint == AppRoutes.main || hint == 'home' || hint == 'beranda') {
+        openMainTab(0);
+        return;
+      }
+      openMainTab(3);
     } on ApiFailure catch (error) {
       navigationNotice.value =
           error.statusCode == 404 || error.statusCode == 403
@@ -1119,7 +1290,7 @@ class NotificationService implements EventNotificationDevice {
           icon: androidSmallIcon,
           ticker: resolvedTitle,
           category: AndroidNotificationCategory.reminder,
-          visibility: NotificationVisibility.private,
+          visibility: NotificationVisibility.public,
           autoCancel: true,
           showWhen: true,
           onlyAlertOnce: true,
@@ -1163,7 +1334,7 @@ class NotificationService implements EventNotificationDevice {
           icon: androidSmallIcon,
           ticker: resolvedTitle,
           category: AndroidNotificationCategory.status,
-          visibility: NotificationVisibility.private,
+          visibility: NotificationVisibility.public,
           autoCancel: true,
           showWhen: true,
           onlyAlertOnce: true,

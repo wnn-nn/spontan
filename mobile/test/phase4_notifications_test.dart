@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -819,6 +820,106 @@ void main() {
           'DELETE /api/notifications/device-token',
         ]),
       );
+    },
+  );
+
+  testWidgets(
+    'T-NOTIF-CONSOLE-01 push Firebase Console interaktif dan tombol Status Perangkat FCM selalu tersedia',
+    (tester) async {
+      final routes = <RouteSettings>[];
+      final service = NotificationService.instance;
+      addTearDown(() {
+        service.bindVerifiedSession(null);
+        service.consumeRequestedTab();
+        service.navigationNotice.value = null;
+        repo.resetSession(clearStorage: false);
+      });
+
+      await AuthStorage.saveToken('console-token');
+      await AuthStorage.saveUser(
+        UserModel.fromJson({
+          'id_user': 1,
+          'nama': 'Dhyva',
+          'email': 'dhyva@student.unand.ac.id',
+        }),
+      );
+      repo.resetSession(clearStorage: false);
+      service.bindVerifiedSession('1');
+
+      service.recordRemoteMessage(
+        const RemoteMessage(
+          messageId: 'console-empty-1',
+          notification: RemoteNotification(
+            title: 'Pengumuman Dosen',
+            body: 'Silakan cek pembaruan proposal Anda.',
+          ),
+        ),
+      );
+      expect(repo.notifications.value, hasLength(1));
+      expect(repo.notifications.value.first['title'], 'Pengumuman Dosen');
+      expect(
+        repo.notifications.value.first['payload'],
+        equals({'target': 'notifications'}),
+      );
+
+      service.recordRemoteMessage(
+        const RemoteMessage(
+          messageId: 'console-foreign-1',
+          notification: RemoteNotification(title: 'Asing', body: 'Abaikan'),
+          data: {'ownerId': '2'},
+        ),
+      );
+      expect(repo.notifications.value, hasLength(1));
+
+      final client = MockClient(
+        (_) async => http.Response(
+          jsonEncode({'success': true, 'data': fixture().toJson()}),
+          200,
+        ),
+      );
+
+      await http.runWithClient(() async {
+        await tester.pumpWidget(
+          MaterialApp(
+            navigatorKey: service.navigatorKey,
+            home: const Scaffold(body: NotificationScreen()),
+            onGenerateRoute: (settings) {
+              routes.add(settings);
+              return MaterialPageRoute(
+                builder: (_) => Scaffold(body: Text('${settings.name}')),
+              );
+            },
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byTooltip('Status Perangkat FCM'), findsOneWidget);
+
+        await service.handleDataNavigation({});
+        expect(service.consumeRequestedTab(), 3);
+
+        await service.handleDataNavigation({'target': 'proposals'});
+        expect(service.consumeRequestedTab(), 2);
+
+        await service.handleDataNavigation({'route': '/sponsors/saved'});
+        await tester.pumpAndSettle();
+        expect(routes.last.name, AppRoutes.savedSponsors);
+
+        await service.handleDataNavigation({
+          'type': 'event_detail',
+          'eventId': '7',
+        });
+        await tester.pumpAndSettle();
+        expect(routes.last.name, AppRoutes.eventDetail);
+        expect(routes.last.arguments, 7);
+
+        await service.handleDataNavigation({'v': 99, 'target': 'proposals'});
+        expect(service.consumeRequestedTab(), isNull);
+        expect(
+          service.navigationNotice.value,
+          'Notifikasi ini tidak tersedia untuk akun aktif.',
+        );
+      }, () => client);
     },
   );
 }
