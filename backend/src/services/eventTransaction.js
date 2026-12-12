@@ -7,15 +7,11 @@ class MutationError extends Error {
   }
 }
 
-// Every event/child writer acquires the parent first. Never retry an uncertain
-// COMMIT: the caller must refresh the authoritative snapshot before retrying.
 async function transaction(work) {
   const db = await pool.getConnection();
   let committing = false;
   let destroyed = false;
   try {
-    // Discovery reads may precede waiting for the parent lock. Later duplicate
-    // and status reads must see the winner's committed state, not that snapshot.
     await db.query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
     await db.beginTransaction();
     const result = await work(db);

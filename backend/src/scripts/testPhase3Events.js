@@ -1,4 +1,3 @@
-// Real HTTP + isolated MySQL database + isolated media. Never resets the app DB.
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
@@ -143,7 +142,6 @@ async function main({ phase4 = false } = {}) {
     r = await request('PUT', `/events/${first.id_event}`, { poster_event: null });
     check('T3.3 JSON null melepas poster', r.status === 200 && r.data.poster_event === null && !await exists(newPoster));
 
-    // Inject loss of COMMIT acknowledgement after MySQL really committed.
     const originalGetConnection = pool.getConnection.bind(pool);
     pool.getConnection = async () => {
       const db = await originalGetConnection();
@@ -170,8 +168,6 @@ async function main({ phase4 = false } = {}) {
     finally { pool.getConnection = originalGetConnection; }
     check('T3.8 deadlock menjadi 409 tanpa menimpa event', r.status === 409 && (await request('GET', `/events/${first.id_event}`)).data.lokasi === verified.lokasi);
 
-    // Unknown outcome can also mean COMMIT never reached MySQL. Keep staged
-    // recovery durable, then verify on a fresh connection before cleanup.
     pool.getConnection = async () => {
       const db = await originalGetConnection();
       db.commit = async () => { throw Object.assign(new Error('lost before commit'), { code: 'ECONNRESET' }); };
@@ -215,7 +211,6 @@ async function main({ phase4 = false } = {}) {
     const duplicates = await Promise.all([request('POST', '/proposals', duplicateBody), request('POST', '/proposals', duplicateBody)]);
     check('T3.8 parent lock mencegah dua draft sponsor sama', duplicates.some((v) => v.status === 201) && duplicates.some((v) => v.status === 409));
 
-    // Deterministic ordering through two independent MySQL connections.
     const race = await create();
     const draft = await proposal(race);
     const gate = await pool.getConnection();
@@ -236,7 +231,6 @@ async function main({ phase4 = false } = {}) {
       check('T3.6 sumber proposal hilang: edit dan hapus fail closed', (await request('DELETE', `/events/${twin.id_event}`)).status === 503 && (await request('PUT', `/events/${twin.id_event}`, { lokasi: 'Gedung Alternatif' })).status === 503);
     } finally { await pool.query('RENAME TABLE proposals_phase3_unavailable TO proposals'); }
 
-    // T-NEW-05: DELETE event berposter terkelola membersihkan file fisik tanpa menyentuh URL eksternal
     const deletablePosterForm = upload(fixtures.createSyntheticPngBuffer(), 'delete-me.png', {
       judul: payload.judul,
       deskripsi: payload.deskripsi,
@@ -274,7 +268,6 @@ async function main({ phase4 = false } = {}) {
       deletedExternal.status === 200 && externalCleanupRows.length === 0
     );
 
-    // T-NEW-06: Matriks retensi Opsi A (9 kasus tabel keputusan P3.3)
     const uploadProposalPdf = (eventId, sponsorId) => {
       const form = new FormData();
       form.set('event_id', String(eventId));
@@ -286,7 +279,6 @@ async function main({ phase4 = false } = {}) {
     };
     const pdfExists = async (ref) => fs.access(path.join(process.env.PROPOSAL_DOC_DIR, path.basename(ref))).then(() => true, () => false);
 
-    // Kasus 3: Hanya Draft + poster lokal + PDF draft -> Hard delete & bersih semua file terkelola
     const draftOnlyEv = (await request('POST', '/events', upload(fixtures.createSyntheticPngBuffer(), 'draft-only.png', {
       judul: payload.judul, deskripsi: payload.deskripsi, kategori: payload.kategori,
       target_audiences: payload.target_audiences, tanggal_mulai: payload.tanggal_mulai,
@@ -305,7 +297,6 @@ async function main({ phase4 = false } = {}) {
         !(await pdfExists(draftOnlyProp.file_dokumen))
     );
 
-    // Kasus 4: Hanya Rejected -> Soft archive, histori & catatan_sponsor utuh, mutasi baru ditolak
     const rejectedEv = await create();
     const rejectedProp = await proposal(rejectedEv, 'SP-REJ');
     assert.equal((await request('PATCH', `/proposals/${rejectedProp.id_proposal}/submit`)).status, 200);
@@ -326,7 +317,6 @@ async function main({ phase4 = false } = {}) {
         keptRej?.catatan_sponsor === 'Kuota CSR penuh.'
     );
 
-    // Kasus 5: Hanya Cancelled -> Soft archive, alasan_pembatalan & event_name tetap utuh
     const cancelledEv = await create();
     const cancelledProp = await proposal(cancelledEv, 'SP-CAN');
     assert.equal((await request('PATCH', `/proposals/${cancelledProp.id_proposal}/submit`)).status, 200);
@@ -343,7 +333,6 @@ async function main({ phase4 = false } = {}) {
         keptCan?.event_name === cancelledEv.judul
     );
 
-    // Kasus 6: Campuran Draft + Rejected + Cancelled tanpa Pending/Accepted -> Soft archive
     const mixedEv = await create();
     const mixDraft = await proposal(mixedEv, 'SP-MIX-1');
     const mixRej = await proposal(mixedEv, 'SP-MIX-2');
@@ -363,7 +352,6 @@ async function main({ phase4 = false } = {}) {
         (await request('PATCH', `/proposals/${mixDraft.id_proposal}/submit`)).status === 404
     );
 
-    // Kasus 1 (campuran Pending + Cancelled): tetap ditolak 403
     const mixPendingEv = await create();
     const mpCan = await proposal(mixPendingEv, 'SP-MP-1');
     const mpPend = await proposal(mixPendingEv, 'SP-MP-2');
@@ -375,7 +363,6 @@ async function main({ phase4 = false } = {}) {
       (await request('DELETE', `/events/${mixPendingEv.id_event}`)).status === 403
     );
 
-    // Kasus 8: Tanpa proposal, event Aktif dan Selesai berposter lokal -> Hard delete & cleanup poster
     const aktifNoProp = (await request('POST', '/events', upload(fixtures.createSyntheticPngBuffer(), 'aktif-del.png', {
       judul: payload.judul, deskripsi: payload.deskripsi, kategori: payload.kategori,
       target_audiences: payload.target_audiences, tanggal_mulai: payload.tanggal_mulai,

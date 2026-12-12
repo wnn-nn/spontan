@@ -612,7 +612,6 @@ void main() {
         );
         expect(identical(detail.events, store), isTrue);
 
-        // Mutasi melalui store yang sama langsung memperbarui item aktif
         await store.saved(fixture(id: 7, status: 'aktif', version: 1));
         expect(store.items.single.status, equals('aktif'));
 

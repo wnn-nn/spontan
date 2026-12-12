@@ -1,4 +1,3 @@
-// Production Express entrypoint, real HTTP/MySQL/media, generated test DB only.
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
@@ -128,11 +127,8 @@ async function main() {
     check('T5.3 refresh retains cancelled history and PDF', refreshed.json.data.some((p) => p.id_proposal === proposal.id_proposal && p.alasan_pembatalan === reason && p.file_dokumen === replacement));
     check('T5.2 cancelled PDF still owner-readable', (await request('GET', '/' + replacement, null, a.token)).status === 200);
     check('T5.3 account B cannot read tracking history', (await request('GET', '/proposals', null, b.token)).json.data.length === 0);
-    // Rejected/Cancelled event deletion is deliberately not changed or approved here.
     const second = await request('POST', '/proposals', upload('SPON-002'), a.token);
     const draft = second.json.data;
-    // Test-only adapter failure before the write; the transaction still runs real
-    // rollback SQL. No trigger, cloud-specific DDL, or production fault endpoint.
     const originalGetConnection = pool.getConnection;
     pool.getConnection = async function () {
       const connection = await originalGetConnection.call(pool);
@@ -165,7 +161,6 @@ async function main() {
     const reattached = await request('PUT', `/proposals/${draft.id_proposal}`, upload('SPON-002'), a.token);
     assert.equal(reattached.status, 200);
     check('T5.2 deleting Draft removes its PDF', (await request('DELETE', `/proposals/${draft.id_proposal}`, null, a.token)).status === 200 && !(await fs.access(path.join(process.env.PROPOSAL_DOC_DIR, path.basename(reattached.json.data.file_dokumen))).then(() => true, () => false)));
-    // Simulate a legacy shared reference; cleanup must preserve remaining history.
     const legacy = await request('POST', '/proposals', {
       event_id: event.id_event, sponsor_id: 'SPON-LEGACY', isi_proposal: 'Pengajuan sintetis untuk memeriksa referensi dokumen legacy.',
     }, a.token);
@@ -176,7 +171,6 @@ async function main() {
     report.aggregates = { ...counts, managed_pdf_files: (await fs.readdir(process.env.PROPOSAL_DOC_DIR)).length };
     check('T5.2 aggregate rows/media stay consistent', counts.proposals === 1 && report.aggregates.managed_pdf_files === 1);
 
-    // T-NEW-06 integrasi penuh: hapus event dengan proposal Cancelled -> soft archive, PDF & alasan tetap utuh
     const archived = await request('DELETE', `/events/${event.id_event}`, null, a.token);
     const activeEventsAfterArchive = await request('GET', '/events', null, a.token);
     const historyAfterArchive = await request('GET', '/proposals', null, a.token);
@@ -194,7 +188,6 @@ async function main() {
         archivedPdfAfter.bytes.equals(pdf)
     );
 
-    // T-NOTIF-BE: Device token lifecycle, cross-account transfer, fail-safe FCM push & logout revoke
     const fcmPushService = require('../services/fcmPushService');
     const badTokenRes = await request('POST', '/notifications/device-token', { fcm_token: 'short' }, a.token);
     check('T-NOTIF-BE-01 invalid fcm_token rejected with 400', badTokenRes.status === 400);
@@ -215,7 +208,6 @@ async function main() {
         statusA1.json.data?.activeDevices === 1
     );
 
-    // Transfer same physical device token from A to B (prevents cross-account push leaks)
     const regB = await request(
       'POST',
       '/notifications/device-token',
@@ -232,7 +224,6 @@ async function main() {
     );
 
     const bEventId = otherEvent.json.data.id_event;
-    // Verify FCM push dispatch & invalid token pruning via injectable test transport
     const dispatched = [];
     fcmPushService.setPushTransportForTesting(async (packet) => {
       dispatched.push(packet);
@@ -259,7 +250,6 @@ async function main() {
       fcmPushService.resetFcmStateForTesting();
     }
 
-    // Revoke token on logout & verify fail-safe no-op without credentials
     const revokeB = await request(
       'DELETE',
       '/notifications/device-token',

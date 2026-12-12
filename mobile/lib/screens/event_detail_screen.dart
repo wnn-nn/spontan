@@ -145,7 +145,6 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     setState(() => _deleting = true);
     try {
       final disposition = await ApiService.deleteEvent(widget.eventId);
-      // Reconcile after server confirmation even if the detail route was closed.
       if (widget.events != null) {
         await widget.events!.deleted(
           widget.eventId,
@@ -433,7 +432,6 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 1. TOP SUMMARY CARD (Identitas, 2x2 Grid + Kuota)
               if (_deleting) const LinearProgressIndicator(),
               _buildSummaryCard(
                 judul: event.judul,
@@ -466,7 +464,6 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     );
   }
 
-  // 1. Top Summary Card
   Widget _buildSummaryCard({
     required String judul,
     required String kategoriUpper,
@@ -495,7 +492,6 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header Baris: Ikon Squircle + [TEKNOLOGI & SAINS / Judul Event]
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
@@ -545,10 +541,8 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
           ),
           const SizedBox(height: 18),
 
-          // 2x2 Info Grid
           Row(
             children: [
-              // Box 1: Tanggal
               Expanded(
                 child: _buildInfoGridBox(
                   icon: Icons.calendar_today_outlined,
@@ -558,7 +552,6 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                 ),
               ),
               const SizedBox(width: 10),
-              // Box 2: Lokasi
               Expanded(
                 child: _buildInfoGridBox(
                   icon: Icons.location_on_outlined,
@@ -572,7 +565,6 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
           const SizedBox(height: 10),
           Row(
             children: [
-              // Box 3: Kategori
               Expanded(
                 child: _buildInfoGridBox(
                   icon: Icons.category_outlined,
@@ -582,7 +574,6 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                 ),
               ),
               const SizedBox(width: 10),
-              // Box 4: Target
               Expanded(
                 child: _buildInfoGridBox(
                   icon: Icons.groups_outlined,
@@ -595,7 +586,6 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
           ),
           const SizedBox(height: 10),
 
-          // Box Full-Width: Estimasi Kuota
           Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -688,7 +678,6 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     );
   }
 
-  // 2. Segmented Tab Bar: [Info]  [Kebutuhan]  [Sponsor]  [Proposal]
   Widget _buildSegmentedTabs() {
     final tabs = ['Info', 'Kebutuhan', 'Sponsor', 'Proposal'];
 
@@ -740,7 +729,6 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     );
   }
 
-  // 3. Tab Content
   Widget _buildActiveTabContent({
     required String deskripsi,
     required String tanggalMulaiText,
@@ -766,7 +754,6 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // DESKRIPSI
             _buildDetailSectionLabel('DESKRIPSI'),
             const SizedBox(height: 6),
             Text(
@@ -782,7 +769,6 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
             const Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9)),
             const SizedBox(height: 16),
 
-            // TANGGAL MULAI
             _buildDetailSectionLabel('TANGGAL MULAI'),
             const SizedBox(height: 6),
             Text(
@@ -797,7 +783,6 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
             const Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9)),
             const SizedBox(height: 16),
 
-            // TANGGAL SELESAI
             _buildDetailSectionLabel('TANGGAL SELESAI'),
             const SizedBox(height: 6),
             Text(
@@ -812,7 +797,6 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
             const Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9)),
             const SizedBox(height: 16),
 
-            // LOKASI
             _buildDetailSectionLabel('LOKASI'),
             const SizedBox(height: 6),
             Text(
@@ -920,7 +904,6 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
               ),
             const SizedBox(height: 8),
 
-            // Tombol Buka Layar Tambah Kebutuhan Event
             InkWell(
               onTap: _navigateToAddKebutuhan,
               borderRadius: BorderRadius.circular(16),
@@ -965,7 +948,6 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
       return _buildSponsorTab();
     }
 
-    // Tab Proposal (Tracking status proposal terhubung)
     return _buildProposalTab();
   }
 
@@ -1129,7 +1111,6 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                   children: [
                     Row(
                       children: [
-                        // Avatar Initials
                         Container(
                           width: 44,
                           height: 44,
@@ -1190,7 +1171,6 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                       ],
                     ),
                     const SizedBox(height: 10),
-                    // Alasan matching
                     Text(
                       rec.alasanMatching,
                       style: const TextStyle(
@@ -1200,7 +1180,6 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    // Progress & Score row
                     Row(
                       children: [
                         Expanded(
@@ -1242,7 +1221,6 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                       ],
                     ),
                     const SizedBox(height: 10),
-                    // Tombol Detail Profil Sponsor & Ajukan Proposal
                     Row(
                       children: [
                         Expanded(

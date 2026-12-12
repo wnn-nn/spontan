@@ -79,7 +79,7 @@ void main() {
         deskripsi: 'Khusus media partner',
         preferensiKategori: ['Seminar'],
         preferensiTargetAudience: ['Mahasiswa'],
-        preferensiJenisSponsorship: ['Media Partner'], // Tidak butuh Dana/Barang
+        preferensiJenisSponsorship: ['Media Partner'],
         kontakEmail: 'redaksi@express.id',
       );
 
@@ -160,16 +160,13 @@ void main() {
       const eventId = 'TEST_EVT_100';
       const sponsorId = 'SPON-001';
 
-      // Pastikan awalnya false
       final initialStatus = await repo.isSponsorSaved(eventId, sponsorId);
       expect(initialStatus, isFalse);
 
-      // Bookmark pertama -> true
       final toggledOn = await repo.toggleSaveSponsor(eventId, sponsorId);
       expect(toggledOn, isTrue);
       expect(await repo.isSponsorSaved(eventId, sponsorId), isTrue);
 
-      // Bookmark kedua -> false (un-bookmark)
       final toggledOff = await repo.toggleSaveSponsor(eventId, sponsorId);
       expect(toggledOff, isFalse);
       expect(await repo.isSponsorSaved(eventId, sponsorId), isFalse);
@@ -195,7 +192,6 @@ void main() {
       expect(updated.alasanPembatalan, alasan);
       expect(updated.statusDiperbaruiPada, isNotNull);
 
-      // Verifikasi di repository juga berubah
       final retrieved = await repo.getById(pendingProposal.id);
       expect(retrieved?.status, AppConstants.statusProposalCancelled);
       expect(retrieved?.alasanPembatalan, alasan);
@@ -226,13 +222,11 @@ void main() {
       );
       await repo.add(newProposal);
 
-      // Alasan hanya spasi -> setelah trim menjadi kosong
       await expectLater(
         () => repo.cancelProposal(newProposal.id, '   '),
         throwsA(isA<ArgumentError>()),
       );
 
-      // Alasan 4 karakter (< 5)
       await expectLater(
         () => repo.cancelProposal(newProposal.id, 'bata'),
         throwsA(isA<ArgumentError>()),
@@ -277,17 +271,14 @@ void main() {
         await repo.updateSponsorNote('10', 'SPON-001', 'Hubungi PIC Humas');
         expect(await repo.getSponsorNote('10', 'SPON-001'), 'Hubungi PIC Humas');
 
-        // Pindah akun -> bookmark akun 1 tidak bocor ke akun 2
         repo.setActiveUser('2');
         expect(repo.currentSavedCount, 0);
         expect(await repo.isSponsorSaved('10', 'SPON-001'), isFalse);
 
-        // Kembali ke akun 1 -> hapus bookmark memanggil remote deleter
         repo.setActiveUser('1');
         expect(await repo.toggleSaveSponsor('10', 'SPON-001'), isFalse);
         expect(remoteStore, isEmpty);
 
-        // Event tidak tersedia -> tolak mutasi bookmark
         await expectLater(
           () => repo.toggleSaveSponsor('999', 'SPON-001'),
           throwsA(isA<StateError>()),
@@ -313,7 +304,6 @@ void main() {
         topScore: 100,
         topSponsorName: 'PT Telkom Indonesia',
       );
-      // Pemanggilan ulang dengan parameter sama tidak menggandakan notifikasi
       notifRepo.notifySponsorMatching(
         eventId: '10',
         eventTitle: 'Seminar AI 2026',

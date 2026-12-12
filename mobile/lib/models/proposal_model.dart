@@ -1,21 +1,17 @@
 import 'app_constants.dart';
 
-/// Entitas Proposal (PRD v1.1 §1.6).
-///
-/// Data pengajuan sponsorship yang dikirim mahasiswa ke sponsor tertentu.
 class ProposalModel {
   final String id;
   final String eventId;
   final String sponsorId;
   final String isiProposal;
-  final String? fileDokumen; // Format PDF
-  final String status; // Draft, Pending, Accepted, Rejected, Cancelled
+  final String? fileDokumen;
+  final String status;
   final DateTime? tanggalKirim;
-  final String? catatanSponsor; // Dari respons API sponsor
-  final String? alasanPembatalan; // Diinput oleh mahasiswa saat batalkan pending (FR-M3-03)
+  final String? catatanSponsor;
+  final String? alasanPembatalan;
   final DateTime? statusDiperbaruiPada;
 
-  // Display helpers untuk UI Tracking & Detail
   final String? sponsorName;
   final String? eventName;
   final String? jenisKebutuhan;

@@ -19,14 +19,12 @@ async function viewDatabase() {
   console.log('===============================================================\n');
 
   try {
-    // 1. Cek Koneksi
     const [dbInfo] = await pool.query('SELECT DATABASE() AS db, VERSION() AS version');
     console.log(`📌 Terhubung ke Database : ${dbInfo[0].db || 'spontan_db'}`);
     console.log(`📌 Versi MySQL           : ${dbInfo[0].version}`);
     console.log(`📌 Host & Port           : ${process.env.DB_HOST || 'localhost'}:${process.env.DB_PORT || 3306}`);
     console.log('---------------------------------------------------------------\n');
 
-    // 2. Daftar Tabel
     const [tables] = await pool.query('SHOW TABLES');
     console.log(`📑 Total Tabel Ditemukan: ${tables.length}`);
     tables.forEach((t, i) => {
@@ -35,7 +33,6 @@ async function viewDatabase() {
     });
     console.log('');
 
-    // 3. Tabel Users
     console.log('---------------------------------------------------------------');
     console.log('👤 TABEL: users');
     console.log('---------------------------------------------------------------');
@@ -53,7 +50,6 @@ async function viewDatabase() {
       );
     }
 
-    // 4. Tabel Events
     console.log('---------------------------------------------------------------');
     console.log('🎪 TABEL: events');
     console.log('---------------------------------------------------------------');
@@ -71,7 +67,6 @@ async function viewDatabase() {
       console.table(events);
     }
 
-    // 5. Tabel Event Target Audiences
     console.log('---------------------------------------------------------------');
     console.log('🎯 TABEL: event_target_audiences');
     console.log('---------------------------------------------------------------');

@@ -65,7 +65,6 @@ class _SessionStartScreenState extends State<SessionStartScreen> {
       } else {
         final cachedUser = await AuthStorage.getUser();
         if (!mounted) return;
-        // Pisahkan timeout / offline / 5xx dari sesi invalid: pertahankan token & beri opsi retry
         setState(() {
           _error = e.message;
           _canContinueOffline = cachedUser != null;

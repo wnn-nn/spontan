@@ -1,10 +1,3 @@
-/**
- * Pembatas Percobaan Login (Rate Limiter) — Phase 2 (Task P2.1)
- *
- * Melindungi `POST /api/auth/login` dari brute-force tanpa membocorkan apakah
- * email terdaftar atau tidak, serta mereset penghitung kegagalan akun setelah
- * login sah sehingga penggunaan wajar tidak terganggu.
- */
 
 const bucketsByAccountKey = new Map();
 const bucketsByIp = new Map();

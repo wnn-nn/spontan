@@ -11,7 +11,6 @@ import '../models/app_constants.dart';
 import '../models/proposal_model.dart';
 import '../services/notification_service.dart';
 
-/// Penyimpanan notifikasi in-memory + cache lokal persisten untuk modul lintas fitur (FR-M2 & PRD §2.9).
 class NotificationRepository {
   static const String _storageKey = 'spontan_local_notifications_v1';
   static const String _ownerKey = 'spontan_local_owner_user_id_v1';
@@ -110,7 +109,6 @@ class NotificationRepository {
           _setNotifications(_normalize(sqliteItems, storedOwner));
           return;
         }
-        // Migrasi satu kali dari SharedPreferences lama ke SQLite
         final migrated = _loadFromPrefs();
         if (migrated) {
           await LocalDatabase.instance.replaceNotifications(
@@ -205,7 +203,7 @@ class NotificationRepository {
 
     final prefs = _prefs;
     if (prefs == null) {
-      return; // Standalone demo/test repositories have no persistence.
+      return;
     }
     if (!await prefs.setString(_storageKey, jsonEncode(snapshot))) {
       throw StateError('Storage failed');
@@ -460,9 +458,6 @@ class NotificationRepository {
     );
   }
 
-  /// Memicu notifikasi `sponsor_matching` (PRD §1.8) saat ditemukan rekomendasi
-  /// sponsor yang cocok untuk suatu event. Deduplikasi memakai [businessKey]
-  /// berdasarkan jumlah kecocokan dan skor tertinggi agar tidak berulang.
   void notifySponsorMatching({
     required String eventId,
     required String eventTitle,

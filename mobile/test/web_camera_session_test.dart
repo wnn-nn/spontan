@@ -1,9 +1,6 @@
 @TestOn('browser')
 library;
 
-// Run with: flutter test --platform chrome test/web_camera_session_test.dart
-// Windows SDK 3.47: powershell -File tool/test_camera_web.ps1
-// Browser MediaStream/Canvas APIs are real; input is synthetic, not a real webcam.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:js_interop';
@@ -50,7 +47,6 @@ void main() {
     context.fillStyle = '#2563eb'.toJS;
     context.fillRect(0, 0, 640, 480);
     final stream = canvas.captureStream(10);
-    // Keep frames flowing after the widget mounts its HTML video element.
     frameTimers.add(
       web.window.setInterval(
         (() => context.fillRect(0, 0, 640, 480)).toJS,
@@ -194,7 +190,6 @@ void main() {
           ),
         ),
       );
-      // Native browser promises must run outside the widget test's fake clock.
       await tester.runAsync(() => tester.tap(find.text('Ambil Foto')));
       await tester.pump(const Duration(milliseconds: 500));
       await tester.runAsync(

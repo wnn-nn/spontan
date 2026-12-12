@@ -98,7 +98,6 @@ async function getOwnedBookmark(userId, rawId, { requireActiveEvent = false } = 
   return rows[0];
 }
 
-// GET /api/saved-sponsors (FR-M3-02)
 const getSavedSponsors = handle(async (req, res) => {
   const params = [req.user.id_user, req.user.id_user];
   let filterSql = '';
@@ -126,7 +125,6 @@ const getSavedSponsors = handle(async (req, res) => {
   });
 }, false);
 
-// POST /api/saved-sponsors (FR-M3-01)
 const createSavedSponsor = handle(async (req, res) => {
   const idEvent = await ensureEventAccessible(
     req.user.id_user,
@@ -166,7 +164,6 @@ const createSavedSponsor = handle(async (req, res) => {
   });
 });
 
-// PATCH /api/saved-sponsors/:id/note (FR-M3-03)
 const updateSavedSponsorNote = handle(async (req, res) => {
   const existing = await getOwnedBookmark(req.user.id_user, req.params.id, {
     requireActiveEvent: true,
@@ -192,7 +189,6 @@ const updateSavedSponsorNote = handle(async (req, res) => {
   });
 });
 
-// DELETE /api/saved-sponsors/:id (FR-M3-04)
 const deleteSavedSponsor = handle(async (req, res) => {
   const existing = await getOwnedBookmark(req.user.id_user, req.params.id);
 

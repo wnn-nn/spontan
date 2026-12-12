@@ -29,9 +29,6 @@ function parsePositiveInt(raw, label) {
   return value;
 }
 
-// A managed filename is not a capability: clients must upload a new PDF, or
-// keep the current proposal's reference. Otherwise another account could claim
-// a known filename by attaching it to a new owned proposal.
 function documentReference(raw, current = null) {
   const reference = typeof raw === 'string' ? raw.trim() || null : null;
   if (reference && /^(?:\/api\/)?proposal-documents\//.test(reference) && reference !== current) {
@@ -92,7 +89,6 @@ async function getOwnedProposal(userId, rawId) {
   return rows[0];
 }
 
-// GET /api/proposals
 const getProposals = handle(async (req, res) => {
   const params = [req.user.id_user];
   let filterSql = '';
@@ -124,7 +120,6 @@ const getProposals = handle(async (req, res) => {
   res.json({ success: true, data: rows.map(formatProposal) });
 }, false);
 
-// POST /api/proposals
 const createProposal = handle(async (req, res) => {
   const body = req.body || {};
   const idEvent = parsePositiveInt(body.id_event ?? body.event_id, 'ID event');
@@ -217,7 +212,6 @@ const createProposal = handle(async (req, res) => {
   }
 });
 
-// PUT /api/proposals/:id (Edit Draft - FR-M2-03)
 const updateProposal = handle(async (req, res) => {
   const existing = await getOwnedProposal(req.user.id_user, req.params.id);
   if (String(existing.status).toLowerCase() !== 'draft') {
@@ -268,7 +262,6 @@ const updateProposal = handle(async (req, res) => {
   }
 });
 
-// PATCH /api/proposals/:id/submit (Draft -> Pending)
 const submitProposal = handle(async (req, res) => {
   const existing = await getOwnedProposal(req.user.id_user, req.params.id);
   if (String(existing.status).toLowerCase() !== 'draft') {
@@ -314,7 +307,6 @@ const submitProposal = handle(async (req, res) => {
   });
 });
 
-// PATCH /api/proposals/:id/cancel (Pending -> Cancelled - FR-M3-05 & PRD §7.2.C #11)
 const cancelProposal = handle(async (req, res) => {
   const existing = await getOwnedProposal(req.user.id_user, req.params.id);
   if (String(existing.status).toLowerCase() !== 'pending') {
@@ -345,7 +337,6 @@ const cancelProposal = handle(async (req, res) => {
   });
 });
 
-// PATCH /api/proposals/:id/simulate-status (Simulasi respon sponsor untuk pengujian §2.9)
 const simulateSponsorStatus = handle(async (req, res) => {
   const existing = await getOwnedProposal(req.user.id_user, req.params.id);
   if (String(existing.status).toLowerCase() !== 'pending') {
@@ -376,7 +367,6 @@ const simulateSponsorStatus = handle(async (req, res) => {
   });
 });
 
-// DELETE /api/proposals/:id (Hapus Draft - FR-M2-04)
 const deleteProposal = handle(async (req, res) => {
   const existing = await getOwnedProposal(req.user.id_user, req.params.id);
   if (String(existing.status).toLowerCase() !== 'draft') {

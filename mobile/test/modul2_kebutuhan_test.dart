@@ -63,7 +63,6 @@ void main() {
       final itemsAfterDelete = await repo.getByEvent(eventId);
       expect(itemsAfterDelete, isEmpty);
 
-      // Pastikan update ID yang tidak ada melempar ArgumentError
       expect(
         () => repo.update(
           KebutuhanModel(
@@ -90,7 +89,6 @@ void main() {
         preferensiJenisSponsorship: ['Dana'],
       );
 
-      // Awal: kebutuhan Dana -> P1(40) + P2(30) + P3(30) = 100
       final scoreBefore = MatchingCalculator.calculate(
         event: event,
         sponsor: sponsor,
@@ -107,7 +105,6 @@ void main() {
       expect(scoreBefore.score, 100);
       expect(scoreBefore.skorKebutuhan, 30);
 
-      // Setelah diubah ke Barang (sponsor hanya dukung Dana) -> P3 = 0, total = 70
       final scoreAfter = MatchingCalculator.calculate(
         event: event,
         sponsor: sponsor,

@@ -8,7 +8,6 @@ import 'event_reconciler.dart';
 import 'session_data.dart';
 import '../../services/notification_service.dart';
 
-/// The current account's event list, shared by all tabs in its session.
 class EventStore extends ChangeNotifier {
   EventStore({
     Future<List<EventModel>> Function()? fetchEvents,
@@ -17,8 +16,6 @@ class EventStore extends ChangeNotifier {
        _reconcileEvents = reconcileEvents ?? EventReconciler.snapshot {
     SessionData.registerSignOutCallback(_clearSession);
   }
-  /// Store event aktif milik shell sesi berjalan agar rute deep link
-  /// (`AppRoutes.eventDetail`) dapat langsung menyinkronkan mutasi event.
   static EventStore? activeInstance;
 
   static void bindActiveInstance(EventStore store) {

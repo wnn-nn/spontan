@@ -104,7 +104,6 @@ function validateKebutuhanPayload(body, { creating = false } = {}) {
   return fields;
 }
 
-// GET /api/kebutuhan?id_event=...
 const getKebutuhanByEvent = handle(async (req, res) => {
   const rawEventId = req.query.id_event ?? req.query.event_id;
   const idEvent = await ensureEventOwned(req.user.id_user, rawEventId);
@@ -117,7 +116,6 @@ const getKebutuhanByEvent = handle(async (req, res) => {
   res.json({ success: true, data: rows.map(formatKebutuhan) });
 }, false);
 
-// POST /api/kebutuhan
 const createKebutuhan = handle(async (req, res) => {
   const body = req.body || {};
   const idEvent = await ensureEventOwned(req.user.id_user, body.id_event ?? body.event_id);
@@ -140,7 +138,6 @@ const createKebutuhan = handle(async (req, res) => {
   });
 });
 
-// PUT /api/kebutuhan/:id
 const updateKebutuhan = handle(async (req, res) => {
   const idKebutuhan = parsePositiveInt(req.params.id, 'ID kebutuhan');
   const [existingRows] = await query(
@@ -174,7 +171,6 @@ const updateKebutuhan = handle(async (req, res) => {
   });
 });
 
-// DELETE /api/kebutuhan/:id
 const deleteKebutuhan = handle(async (req, res) => {
   const idKebutuhan = parsePositiveInt(req.params.id, 'ID kebutuhan');
   const [existingRows] = await query(

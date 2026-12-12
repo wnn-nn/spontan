@@ -11,7 +11,6 @@ import 'camera_session.dart';
 
 CameraSession createCameraSession() => WebCameraSession();
 
-/// Uses only a video track. Late permission grants are released after cancel.
 class WebCameraSession implements CameraSession {
   final _video = web.HTMLVideoElement()
     ..autoplay = true
@@ -87,7 +86,6 @@ class WebCameraSession implements CameraSession {
       try {
         name = (error as JSObject).getProperty<JSString?>('name'.toJS)?.toDart;
       } catch (_) {
-        // Dart timeouts and non-DOM errors use the general camera message.
       }
       throw CameraCaptureFailure(browserCameraErrorMessage(name));
     }
@@ -107,7 +105,6 @@ class WebCameraSession implements CameraSession {
         'Gambar kamera belum siap. Coba buka kamera kembali.',
       );
     }
-    // Keep aspect ratio, and avoid uploading a needlessly large webcam frame.
     final scale = math.min(1.0, 1920 / math.max(width, height));
     final canvas = web.HTMLCanvasElement()
       ..width = math.max(1, (width * scale).round())

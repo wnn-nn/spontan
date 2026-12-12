@@ -1,4 +1,3 @@
-/// Product dates use Asia/Jakarta (UTC+7), regardless of device timezone.
 class ProductCalendar {
   ProductCalendar._();
 

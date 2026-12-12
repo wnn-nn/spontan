@@ -1,8 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-/// Clock uji deterministik untuk pengujian unit & widget Modul 1 (Phase 1 — Task P1.3).
-/// Selaras dengan `backend/src/scripts/modul1TestFixtures.js`.
 class Modul1TestClock {
   final DateTime today;
 
@@ -36,7 +34,6 @@ class Modul1TestClock {
   }
 }
 
-/// Pasangan akun uji A (pemilik utama) dan B (isolasi lintas akun).
 class Modul1TestAccounts {
   static const Map<String, Object> accountA = {
     'id_user': 1,
@@ -51,7 +48,6 @@ class Modul1TestAccounts {
   };
 }
 
-/// Fixture dasar Event JSON yang selalu valid terhadap `clock`, untuk pola mutasi satu field.
 Map<String, Object?> createValidEventJson(
   Modul1TestClock clock, {
   Map<String, Object?> overrides = const {},
@@ -76,13 +72,11 @@ Map<String, Object?> createValidEventJson(
   };
 }
 
-/// PNG 1x1 piksel sintetis valid (selaras dengan backend `createSyntheticPngBuffer`).
 Uint8List createSyntheticPngBytes() => base64Decode(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwC'
   'AAAAC0lEQVR42mP8/x8AAwMCAO+jRHYAAAAASUVORK5CYII=',
 );
 
-/// PDF minimal 1 halaman sintetis valid (`%PDF-1.4`) sinkron dengan Modul 2.
 Uint8List createSyntheticPdfBytes([String label = 'Proposal Uji SPONTAN']) {
   final doc =
       '%PDF-1.4\n'

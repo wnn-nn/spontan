@@ -22,21 +22,11 @@ import '../screens/saved_sponsors_screen.dart';
 import '../screens/sponsor_detail_screen.dart';
 import 'app_routes.dart';
 
-/// Generator rute terpusat untuk aplikasi SPONTAN.
-///
-/// Digunakan sebagai nilai [MaterialApp.onGenerateRoute].
-/// Mempertahankan semua rute Modul 1 (Anggun) dan menambahkan
-/// rute Modul 2 ([AppRoutes.kebutuhan] dan [AppRoutes.kebutuhanTambah]).
-///
-/// Rute Modul 1 yang sudah ada tidak diubah; screen Modul 1 tetap
-/// dapat digunakan melalui [Navigator.push] dengan [MaterialPageRoute]
-/// seperti sebelumnya maupun melalui [Navigator.pushNamed].
 class RouteGenerator {
   RouteGenerator._();
 
   static Route<dynamic> onGenerateRoute(RouteSettings settings) {
     switch (settings.name) {
-      // ── Modul 1 (Anggun) ────────────────────────────────────────────────────
 
       case AppRoutes.main:
         return MaterialPageRoute(
@@ -90,10 +80,7 @@ class RouteGenerator {
           settings: settings,
         );
 
-      // ── Modul 2 — Kebutuhan Sponsorship ─────────────────────────────────────
-
       case AppRoutes.kebutuhan:
-        // Argumen wajib: objek EventModel.
         final event = settings.arguments as EventModel;
         return MaterialPageRoute(
           builder: (_) => DaftarKebutuhanScreen(event: event),
@@ -101,7 +88,6 @@ class RouteGenerator {
         );
 
       case AppRoutes.kebutuhanTambah:
-        // Argumen wajib: objek EventModel.
         final event = settings.arguments as EventModel;
         return MaterialPageRoute(
           builder: (_) => FormKebutuhanScreen(event: event),
@@ -145,8 +131,6 @@ class RouteGenerator {
           settings: settings,
         );
 
-      // ── Modul 3 — Matching, Rekomendasi & Tracking ───────────────────────────
-
       case AppRoutes.sponsorDetail:
         if (settings.arguments is SponsorModel) {
           final sponsor = settings.arguments as SponsorModel;
@@ -185,8 +169,6 @@ class RouteGenerator {
           settings: settings,
         );
 
-      // ── Fallback ─────────────────────────────────────────────────────────────
-
       default:
         return MaterialPageRoute(
           builder: (_) => _RouteNotFoundScreen(routeName: settings.name),
@@ -196,10 +178,6 @@ class RouteGenerator {
   }
 }
 
-/// Halaman fallback yang ditampilkan ketika rute tidak dikenali.
-///
-/// Hanya muncul jika ada nama rute yang salah ketik; tidak terekspos ke pengguna
-/// dalam kondisi normal.
 class _RouteNotFoundScreen extends StatelessWidget {
   final String? routeName;
 

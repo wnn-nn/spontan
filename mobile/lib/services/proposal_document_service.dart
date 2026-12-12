@@ -5,7 +5,6 @@ import 'package:http/http.dart' as http;
 import '../core/constants/api_constants.dart';
 import '../core/services/auth_storage.dart';
 
-/// Only the managed document endpoint on this API receives the session token.
 class ProposalDocumentService {
   static Future<Uint8List> download(Uri uri, {http.Client? client}) async {
     final base = Uri.parse(ApiConstants.baseUrl);

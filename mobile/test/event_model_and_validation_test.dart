@@ -72,35 +72,26 @@ void main() {
       expect(TitleValidator.validate('Seminar AI Unand 2026'), isNull);
       expect(TitleValidator.validate('A' * 101), equals('Judul event maksimal 100 karakter'));
 
-      // Deteksi simbol saja seperti titik 5 buah (.....)
       expect(TitleValidator.validate('.....'), equals('Judul event harus berupa nama kegiatan yang jelas (minimal 3 huruf alfabet)'));
       expect(TitleValidator.validate('----'), equals('Judul event minimal harus 5 karakter'));
       expect(TitleValidator.validate('------'), equals('Judul event harus berupa nama kegiatan yang jelas (minimal 3 huruf alfabet)'));
       expect(TitleValidator.validate('!@#\$%^&*()'), equals('Judul event harus berupa nama kegiatan yang jelas (minimal 3 huruf alfabet)'));
 
-      // Deteksi karakter berulang (spam)
       expect(TitleValidator.validate('aaaaaaa'), equals('Judul event tidak boleh berisi karakter berulang tanpa makna'));
 
-      // Deteksi ketikan acak tanpa huruf vokal
       expect(TitleValidator.validate('dfghjkl'), isNotNull);
 
-      // Deteksi kombinasi huruf dan angka acak (gibberish seperti hgu7te823t9i)
       expect(TitleValidator.validate('hgu7te823t9i'), contains('Judul event mengandung kata kombinasi acak'));
 
-      // Deteksi kata acak tanpa makna / deretan vokal tak wajar (seperti gueiuqoeqvb)
       expect(TitleValidator.validate('gueiuqoeqvb'), contains('Judul event mengandung deretan vokal acak'));
 
-      // Deteksi keyboard row smash (qwertyuiop, asdfghjkl)
       expect(TitleValidator.validate('qwertyuiop'), contains('Judul event terindikasi ketikan deretan tombol keyboard acak'));
       expect(TitleValidator.validate('asdfghjkl'), contains('Judul event terindikasi ketikan deretan tombol keyboard acak'));
 
-      // Deteksi pengulangan pola acak (abcabcabc)
       expect(TitleValidator.validate('abcabcabc'), contains('Judul event mengandung pengulangan pola acak'));
 
-      // Deteksi deretan konsonan tak wajar (brtpmkq)
       expect(TitleValidator.validate('brtpmkq'), contains('Judul event mengandung deretan konsonan acak'));
       
-      // Judul yang valid dan wajar
       expect(TitleValidator.validate('Workshop UI/UX Unand 2026'), isNull);
       expect(TitleValidator.validate('Festival Musik & Budaya 2026'), isNull);
       expect(TitleValidator.validate('Compfest 2026'), isNull);
@@ -113,21 +104,16 @@ void main() {
       expect(DescriptionValidator.validate('Singkat'), equals('Deskripsi event minimal harus 20 karakter'));
       expect(DescriptionValidator.validate('A' * 3001), equals('Deskripsi event maksimal 3000 karakter'));
 
-      // Deteksi teks placeholder bawaan
       expect(DescriptionValidator.validate('Jelaskan tujuan kegiatan, latar belakang, dan manfaat bagi peserta...'), contains('placeholder'));
       expect(DescriptionValidator.validate('rincian penjelasan kegiatan, tujuan, dan latar belakang'), contains('placeholder'));
 
-      // Deteksi huruf berulang berlebihan (misal: aaaaaa, zzzzzzzzz)
       expect(DescriptionValidator.validate('zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz'), contains('karakter berulang'));
 
-      // Deteksi keyboard smash (misal: asdfghjkl, qwertyqwerty)
       expect(DescriptionValidator.validate('asdfghjkl asdfghjkl asdfghjkl'), contains('keyboard'));
       expect(DescriptionValidator.validate('qwertyqwerty qwertyqwerty'), contains('keyboard'));
 
-      // Deteksi kata berulang berturut-turut (misal: seminar seminar seminar)
       expect(DescriptionValidator.validate('seminar seminar seminar seminar seminar seminar'), contains('pengulangan kata'));
 
-      // Deskripsi valid dan bermakna
       expect(DescriptionValidator.validate('Seminar teknologi AI dan cloud computing untuk mahasiswa Universitas Andalas.'), isNull);
       expect(DescriptionValidator.validate('Kompetisi ide bisnis dan inovasi startup digital antar perguruan tinggi se-Indonesia.'), isNull);
     });
@@ -186,7 +172,6 @@ void main() {
         expect(validateDatesForClock(today, today, clock), isNull);
         expect(validateDatesForClock(today, tomorrow, clock), isNull);
 
-        // Pastikan fixture Event JSON & media sintetis konsisten pada clock ini
         final validEvent = EventModel.fromJson(createValidEventJson(clock));
         expect(validEvent.tanggalMulai, equals(clock.offsetIso(10)));
         expect(validEvent.estimasiPeserta, greaterThanOrEqualTo(10));

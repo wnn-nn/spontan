@@ -10,16 +10,12 @@ import 'package:path/path.dart' as p;
 import '../constants/app_colors.dart';
 import '../camera/camera_capture_dialog.dart';
 
-/// Jenis berkas yang didukung oleh [FileUploadWidget].
 enum FileUploadMode {
-  /// Dokumen proposal berformat `.pdf` (maks. 10 MB, PRD v1.1 §3.1.D).
   pdf,
 
-  /// Gambar poster/foto berformat `.jpg`, `.jpeg`, `.png` (maks. 5 MB, PRD v1.1 §3.1.B.7).
   image,
 }
 
-/// Representasi file lokal yang dipilih pengguna melalui kamera, galeri, atau file picker.
 class PickedUploadFile {
   final String path;
   final String name;
@@ -45,10 +41,9 @@ class PickedUploadFile {
   }
 }
 
-/// Widget reusable untuk unggah dokumen PDF atau gambar dari kamera/galeri perangkat.
 class FileUploadWidget extends StatefulWidget {
-  static const int maxPdfSizeBytes = 10 * 1024 * 1024; // 10 MB
-  static const int maxImageSizeBytes = 5 * 1024 * 1024; // 5 MB
+  static const int maxPdfSizeBytes = 10 * 1024 * 1024;
+  static const int maxImageSizeBytes = 5 * 1024 * 1024;
 
   final FileUploadMode mode;
   final String label;
@@ -59,7 +54,6 @@ class FileUploadWidget extends StatefulWidget {
   final bool enabled;
   final ValueChanged<bool>? onPickingChanged;
 
-  /// Callback opsional untuk keperluan pengujian unit/widget tanpa hardware.
   final Future<PickedUploadFile?> Function()? onPickPdfOverride;
   final Future<PickedUploadFile?> Function(ImageSource source)?
   onPickImageOverride;

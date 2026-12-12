@@ -1,22 +1,18 @@
 import 'sponsor_model.dart';
 
-/// Entitas MatchingScore (PRD v1.1 §1.5).
-///
-/// Hasil komputasi kecocokan antara sebuah event dengan calon sponsor.
 class MatchingScoreModel {
   final String idMatching;
   final String idEvent;
   final String idSponsor;
-  final int score; // 0 - 100 (P1 + P2 + P3)
-  final int skorKategori; // 0 atau 40
-  final int skorAudience; // 0 atau 30
-  final int skorKebutuhan; // 0 sampai 30
-  final String label; // 'Tinggi' (75-100), 'Sedang' (50-74), 'Rendah' (40-49)
+  final int score;
+  final int skorKategori;
+  final int skorAudience;
+  final int skorKebutuhan;
+  final String label;
   final String alasanMatching;
   final List<String> catatanKurang;
   final DateTime generatedAt;
 
-  /// Data sponsor terkait (opsional/populated untuk kemudahan rendering UI).
   final SponsorModel? sponsor;
 
   const MatchingScoreModel({
@@ -34,10 +30,8 @@ class MatchingScoreModel {
     this.sponsor,
   });
 
-  /// Persentase skor dalam rentang 0.0 sampai 1.0 (untuk progress bar di Figma).
   double get scoreFraction => (score / 100.0).clamp(0.0, 1.0);
 
-  /// Jumlah kriteria terpenuhi (0, 1, 2, atau 3).
   int get kriteriaTerpenuhiCount {
     int count = 0;
     if (skorKategori > 0) count++;

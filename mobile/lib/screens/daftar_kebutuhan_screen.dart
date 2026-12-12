@@ -7,11 +7,6 @@ import '../repositories/kebutuhan_repository.dart';
 import 'edit_kebutuhan_screen.dart';
 import 'form_kebutuhan_screen.dart';
 
-/// Layar daftar kebutuhan sponsorship untuk satu event tertentu.
-///
-/// Menerima [event] sebagai argumen navigasi dan menggunakan
-/// [KebutuhanRepository] untuk mengambil daftar kebutuhan berdasarkan
-/// [EventModel.idEvent]. Data event hanya dibaca, tidak diubah.
 class DaftarKebutuhanScreen extends StatefulWidget {
   final EventModel event;
 
@@ -33,8 +28,6 @@ class _DaftarKebutuhanScreenState extends State<DaftarKebutuhanScreen> {
     _loadKebutuhan();
   }
 
-  // ── Data ────────────────────────────────────────────────────────────────────
-
   Future<void> _loadKebutuhan() async {
     setState(() => _isLoading = true);
     try {
@@ -51,8 +44,6 @@ class _DaftarKebutuhanScreenState extends State<DaftarKebutuhanScreen> {
       setState(() => _isLoading = false);
     }
   }
-
-  // ── Navigasi ────────────────────────────────────────────────────────────────
 
   Future<void> _navigateToForm() async {
     final result = await Navigator.push<KebutuhanModel>(
@@ -174,8 +165,6 @@ class _DaftarKebutuhanScreenState extends State<DaftarKebutuhanScreen> {
       ),
     );
   }
-
-  // ── Build ───────────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
@@ -381,7 +370,6 @@ class _DaftarKebutuhanScreenState extends State<DaftarKebutuhanScreen> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Ikon jenis
           Container(
             width: 42,
             height: 42,
@@ -392,7 +380,6 @@ class _DaftarKebutuhanScreenState extends State<DaftarKebutuhanScreen> {
             child: Icon(jenisIcon, size: 20, color: jenisColor),
           ),
           const SizedBox(width: 12),
-          // Konten
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -411,7 +398,6 @@ class _DaftarKebutuhanScreenState extends State<DaftarKebutuhanScreen> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    // Badge status
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 8,
@@ -437,7 +423,6 @@ class _DaftarKebutuhanScreenState extends State<DaftarKebutuhanScreen> {
                   ],
                 ),
                 const SizedBox(height: 6),
-                // Badge jenis
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 7,
@@ -457,7 +442,6 @@ class _DaftarKebutuhanScreenState extends State<DaftarKebutuhanScreen> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                // Nilai estimasi & tombol aksi Edit / Hapus
                 Row(
                   children: [
                     const Icon(

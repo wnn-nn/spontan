@@ -14,13 +14,11 @@ async function initDatabase() {
     connection = await mysql.createConnection(databaseOptions(process.env, { includeDatabase: false }));
     console.log('[InitDB] Berhasil terhubung ke server MySQL.');
 
-    // 1. Buat Database jika belum ada
     await connection.query(`CREATE DATABASE IF NOT EXISTS \`${dbName}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;`);
     console.log('[InitDB] Database siap.');
 
     await connection.query(`USE \`${dbName}\`;`);
 
-    // 2. Buat Tabel users (mendukung atribut akademik opsional agar kompatibel dengan akun legacy)
     await connection.query(`
       CREATE TABLE IF NOT EXISTS users (
         id_user INT AUTO_INCREMENT PRIMARY KEY,
@@ -49,7 +47,6 @@ async function initDatabase() {
     }
     console.log('[InitDB] Tabel `users` siap.');
 
-    // 3. Buat Tabel events (dengan poster_event sesuai PRD v1.1 Modul 1)
     await connection.query(`
       CREATE TABLE IF NOT EXISTS events (
         id_event INT AUTO_INCREMENT PRIMARY KEY,
@@ -68,7 +65,6 @@ async function initDatabase() {
       ) ENGINE=InnoDB;
     `);
 
-    // Pastikan kolom poster_event ada jika tabel sudah terbuat sebelumnya
     const [columns] = await connection.query(`
       SELECT COLUMN_NAME 
       FROM INFORMATION_SCHEMA.COLUMNS 
@@ -86,7 +82,6 @@ async function initDatabase() {
     await require('./migratePhase3Retention')(connection);
     await require('./migrateNotificationsFcm')(connection);
 
-    // 4. Buat Tabel event_target_audiences
     await connection.query(`
       CREATE TABLE IF NOT EXISTS event_target_audiences (
         id INT AUTO_INCREMENT PRIMARY KEY,
@@ -98,7 +93,6 @@ async function initDatabase() {
     `);
     console.log('[InitDB] Tabel `event_target_audiences` siap.');
 
-    // 5. Buat Tabel kebutuhan_sponsorship (Modul 2)
     await connection.query(`
       CREATE TABLE IF NOT EXISTS kebutuhan_sponsorship (
         id_kebutuhan INT AUTO_INCREMENT PRIMARY KEY,
@@ -114,7 +108,6 @@ async function initDatabase() {
     `);
     console.log('[InitDB] Tabel `kebutuhan_sponsorship` siap.');
 
-    // 6. Buat Tabel proposals (Modul 2 & 3, sekaligus sumber status proposal untuk Modul 1)
     await connection.query(`
       CREATE TABLE IF NOT EXISTS proposals (
         id_proposal INT AUTO_INCREMENT PRIMARY KEY,
@@ -199,11 +192,9 @@ async function initDatabase() {
     }
     console.log('[InitDB] Tabel `proposals` siap.');
 
-    // 7. Buat Tabel sponsor_tersimpan (Modul 3 - Bookmark & Catatan)
     await require('./migrateSavedSponsors')(connection);
     console.log('[InitDB] Tabel `sponsor_tersimpan` siap.');
 
-    // 5. Seed Test User jika belum ada
     if (shouldSeedDemo()) {
       const [existing] = await connection.query('SELECT id_user FROM users WHERE email = ?', ['dhyva@student.unand.ac.id']);
       if (existing.length === 0) {

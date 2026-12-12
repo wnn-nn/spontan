@@ -60,8 +60,6 @@ function getFirebaseAdminMessaging() {
     return null;
   }
   try {
-    // Gunakan firebase-admin apabila terpasang; jika belum terpasang, fallback otomatis ke FCM HTTP v1 native.
-    // eslint-disable-next-line global-require
     const admin = require('firebase-admin');
     const existing = admin.apps.find((a) => a && a.name === 'spontan-fcm');
     firebaseAdminApp =
@@ -201,10 +199,6 @@ async function sendViaHttpV1(sa, tokens, data) {
   return { sent, pruned: invalidTokens.length, skipped: false, engine: 'fcm-http-v1-native' };
 }
 
-/**
- * Mengirim data-only FCM push ke seluruh perangkat aktif milik `userId`.
- * Selalu fail-safe: tidak pernah melempar error yang menggagalkan transaksi bisnis.
- */
 async function sendPushToUser(userId, payload) {
   try {
     const numericUserId = Number(userId);

@@ -6,7 +6,6 @@ import '../models/sponsor_tersimpan_model.dart';
 import '../repositories/sponsor_repository.dart';
 import 'sponsor_detail_screen.dart';
 
-/// Layar Daftar Sponsor Sasaran / Bookmark (PRD v1.1 §1.7, FR-M3-01).
 class SavedSponsorsScreen extends StatefulWidget {
   const SavedSponsorsScreen({super.key});
 

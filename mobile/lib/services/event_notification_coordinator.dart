@@ -28,7 +28,6 @@ abstract interface class EventNotificationDevice {
   Future<void> cancelEvent(int id);
 }
 
-/// A DATE belongs to the Jakarta calendar; device timezone never participates.
 class EventReminderPlan {
   final DateTime startsAt;
   final DateTime dueAt;
@@ -150,7 +149,6 @@ class EventNotificationCoordinator {
             await repository.markEventUnavailable(id);
           }
         }
-        // Recover orphan OS schedules even if the app died before saving state.
         for (final entry in pending.entries) {
           final payload = NotificationPayload.parse(entry.value);
           if (payload?.isEvent == true &&
@@ -216,8 +214,6 @@ class EventNotificationCoordinator {
                 (restorePlatformSchedules ||
                     !pending.containsKey(deviceId) ||
                     previous?['key'] != key)) {
-              // Write recovery intent before calling the OS. On restart, inspect
-              // pending IDs before scheduling again with the same stable ID.
               _states[id] = state;
               await _persist();
               await device.scheduleEvent(
@@ -251,8 +247,6 @@ class EventNotificationCoordinator {
               await repository.markPresented(plan.businessKey);
             }
             if (!current()) return;
-            // Scheduled alarms may already have shown and been dismissed; do not
-            // emit a second popup just because Android has removed the request.
             if (!scheduled &&
                 enabled &&
                 await repository.claimPresentation(plan.businessKey)) {
@@ -337,9 +331,6 @@ class EventNotificationCoordinator {
       for (final value in _states.values)
         EventModel.fromJson(Map<String, dynamic>.from(value['event'] as Map)),
     ];
-    // The plugin's pending list is persisted JSON, not an AlarmManager query.
-    // Force-stop can clear OS alarms while leaving this list intact. Re-register
-    // once per process with the same PendingIntent ID to repair that divergence.
     await sync(
       owner,
       events,
@@ -350,7 +341,7 @@ class EventNotificationCoordinator {
   }
 
   Future<void> clearSession() {
-    _generation++; // Invalidates even work currently awaiting a platform call.
+    _generation++;
     return _enqueue(() async {
       for (final id in (await device.pendingEventNotifications()).keys) {
         await device.cancelEvent(id);

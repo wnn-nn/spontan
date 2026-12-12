@@ -144,7 +144,6 @@ test('savedSponsorController create, duplicate 409, note update/clear, and delet
   });
 
   try {
-    // 1. Create bookmark with empty catatan -> null
     const addRes = createRes();
     await controller.createSavedSponsor(
       { user: { id_user: 1 }, body: { id_event: 10, id_sponsor: 'SPON-001', catatan: '   ' } },
@@ -155,7 +154,6 @@ test('savedSponsorController create, duplicate 409, note update/clear, and delet
     assert.equal(addRes.body.data.catatan, null);
     assert.equal(addRes.body.data.id_sponsor, 'SPON-001');
 
-    // 2. Duplicate bookmark -> 409
     const dupRes = createRes();
     await controller.createSavedSponsor(
       { user: { id_user: 1 }, body: { id_event: 10, id_sponsor: 'SPON-001' } },
@@ -164,7 +162,6 @@ test('savedSponsorController create, duplicate 409, note update/clear, and delet
     );
     assert.equal(dupRes.statusCode, 409);
 
-    // 3. Unowned/archived event -> 404
     const unownedRes = createRes();
     await controller.createSavedSponsor(
       { user: { id_user: 2 }, body: { id_event: 10, id_sponsor: 'SPON-001' } },
@@ -173,7 +170,6 @@ test('savedSponsorController create, duplicate 409, note update/clear, and delet
     );
     assert.equal(unownedRes.statusCode, 404);
 
-    // 4. Note > 500 chars -> 400
     const longNoteRes = createRes();
     await controller.updateSavedSponsorNote(
       { user: { id_user: 1 }, params: { id: '1' }, body: { catatan: 'a'.repeat(501) } },
@@ -182,7 +178,6 @@ test('savedSponsorController create, duplicate 409, note update/clear, and delet
     );
     assert.equal(longNoteRes.statusCode, 400);
 
-    // 5. Update note -> 200, then clear to null -> 200
     const updateRes = createRes();
     await controller.updateSavedSponsorNote(
       { user: { id_user: 1 }, params: { id: '1' }, body: { catatan: 'Follow up PIC minggu depan' } },
@@ -201,7 +196,6 @@ test('savedSponsorController create, duplicate 409, note update/clear, and delet
     assert.equal(clearRes.statusCode, 200);
     assert.equal(clearRes.body.catatan, null);
 
-    // 6. Another user cannot delete -> 404
     const otherDelRes = createRes();
     await controller.deleteSavedSponsor(
       { user: { id_user: 2 }, params: { id: '1' } },
@@ -210,7 +204,6 @@ test('savedSponsorController create, duplicate 409, note update/clear, and delet
     );
     assert.equal(otherDelRes.statusCode, 404);
 
-    // 7. Owner deletes -> 200
     const delRes = createRes();
     await controller.deleteSavedSponsor(
       { user: { id_user: 1 }, params: { id: '1' } },

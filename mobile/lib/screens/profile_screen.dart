@@ -85,7 +85,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
             AuthStorage.reportExpired(token, epoch: epoch);
             return;
           }
-          // Pertahankan identitas lokal saat offline/timeout/5xx
         } catch (_) {}
       }
       final cached = await AuthStorage.getUser();
@@ -261,7 +260,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
               padding: const EdgeInsets.all(18),
               child: Column(
                 children: [
-                  // Avatar & Info Kartu
                   Container(
                     padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
@@ -336,7 +334,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                   const SizedBox(height: 20),
 
-                  // Rincian Akun & Ringkasan Reaktif
                   Container(
                     decoration: BoxDecoration(
                       color: AppColors.surface,
@@ -407,7 +404,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                   const SizedBox(height: 24),
 
-                  // Tombol Logout
                   SizedBox(
                     width: double.infinity,
                     height: 48,

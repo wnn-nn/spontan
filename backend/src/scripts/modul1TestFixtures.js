@@ -1,13 +1,3 @@
-/**
- * Fixture Terpadu Pengujian Modul 1 & Integrasi Lintas Modul (Phase 1 — Task P1.3)
- *
- * Menyediakan:
- * 1. Injectable Test Clock & helper tanggal kalender relatif (YYYY-MM-DD).
- * 2. Pasangan Akun Uji A (pemilik) & Akun Uji B (isolasi lintas akun).
- * 3. Base fixture Event valid untuk pola mutasi satu field (single-field mutation).
- * 4. Generator berkas sintetis PNG, JPEG, dan PDF (sinkron dengan middleware
- *    eventPosterUpload.js Modul 1 dan proposalDocumentUpload.js Modul 2 Dhyva).
- */
 const { mkdir, writeFile } = require('node:fs/promises');
 const path = require('node:path');
 
@@ -18,10 +8,6 @@ function formatLocalCalendarDate(date) {
   return `${year}-${month}-${day}`;
 }
 
-/**
- * Membuat clock uji deterministik pada zona kalender lokal.
- * @param {string|Date} [reference='2026-12-09'] Tanggal YYYY-MM-DD atau objek Date.
- */
 function createTestClock(reference = '2026-12-09') {
   let baseDate;
   if (reference instanceof Date) {
@@ -55,9 +41,6 @@ function createTestClock(reference = '2026-12-09') {
   };
 }
 
-/**
- * Pasangan Akun A (Pemilik utama) dan Akun B (Penguji isolasi akses antar pengguna).
- */
 const TEST_ACCOUNTS = Object.freeze({
   accountA: Object.freeze({
     id_user: 1,
@@ -77,10 +60,6 @@ const TEST_ACCOUNTS = Object.freeze({
   }),
 });
 
-/**
- * Fixture dasar Event Modul 1 yang 100% valid pada clock mana pun.
- * Seluruh skenario negatif wajib memutasi tepat satu field dari objek ini.
- */
 function createValidEventPayload(clock, overrides = {}) {
   const activeClock = clock && typeof clock.offsetDays === 'function'
     ? clock
@@ -101,10 +80,6 @@ function createValidEventPayload(clock, overrides = {}) {
   return { ...base, ...overrides };
 }
 
-/**
- * PNG 1x1 piksel valid (header 16-byte PNG + IHDR + IDAT + trailer 12-byte IEND).
- * Lolos pemeriksaan magic-byte ketat di eventPosterUpload.js.
- */
 function createSyntheticPngBuffer() {
   return Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRHYAAAAASUVORK5CYII=',
@@ -112,10 +87,6 @@ function createSyntheticPngBuffer() {
   );
 }
 
-/**
- * JPEG minimal valid (SOI ffd8ff + APP0 JFIF + payload + EOI ffd9).
- * Lolos pemeriksaan magic-byte di eventPosterUpload.js.
- */
 function createSyntheticJpegBuffer() {
   return Buffer.from(
     'ffd8ffe000104a46494600010100000100010000ffdb004300080606070605080707070909080a0c140d0c0b0b0c1912130f141d1a1f1e1d1a1c1c20242e2720222c231c1c2837292c30313434341f27393d38323c2e333432ffd9',
@@ -123,26 +94,16 @@ function createSyntheticJpegBuffer() {
   );
 }
 
-/**
- * Berkas gambar rusak / palsu (berekstensi .png namun byte bukan PNG/JPEG).
- */
 function createCorruptImageBuffer() {
   return Buffer.from('BUKAN_FILE_GAMBAR_VALID_SPONTAN_TEST', 'utf8');
 }
 
-/**
- * Berkas melebihi batas 5 MB poster event (5 MB + 64 byte).
- */
 function createOversizedPosterBuffer() {
   const png = createSyntheticPngBuffer();
   const extra = Buffer.alloc(5 * 1024 * 1024 + 64, 0x00);
   return Buffer.concat([png.subarray(0, 16), extra, png.subarray(-12)]);
 }
 
-/**
- * PDF minimal 1 halaman valid (%PDF-1.4 ... %%EOF).
- * Sinkron dengan proposalDocumentUpload.js Modul 2 (Dhyva) & pratinjau dokumen.
- */
 function createSyntheticPdfBuffer(label = 'Proposal Uji SPONTAN Phase 1') {
   const safeLabel = String(label).replace(/[()\\\r\n]/g, '').replace(/[^\x20-\x7e]/g, '?');
   const stream = `BT /F1 14 Tf 50 780 Td (${safeLabel}) Tj ET\n`;
@@ -166,16 +127,10 @@ function createSyntheticPdfBuffer(label = 'Proposal Uji SPONTAN Phase 1') {
   return Buffer.from(content, 'ascii');
 }
 
-/**
- * Berkas non-PDF untuk pengujian penolakan unggah dokumen proposal.
- */
 function createCorruptPdfBuffer() {
   return Buffer.from('PLAIN_TEXT_NOT_A_PDF_DOCUMENT', 'utf8');
 }
 
-/**
- * Menulis berkas media sintetis ke direktori media uji terisolasi.
- */
 async function materializeSyntheticMedia(baseMediaDir) {
   const posterDir = path.join(baseMediaDir, 'event-posters');
   const proposalDir = path.join(baseMediaDir, 'proposal-documents');

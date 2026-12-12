@@ -1,20 +1,3 @@
-/**
- * Reset Dataset Uji Terisolasi Phase 1 (Task P1.3)
- *
- * PERINGATAN KEAMANAN:
- *  - Skrip ini MENOLAK berjalan pada `spontan_db` atau nama database mana pun
- *    yang tidak berakhiran `_test`.
- *  - Default target DB : `spontan_db_test`
- *  - Default media dir : `<repo_root>/filepunyague/test_media` (di dalam .gitignore)
- *
- * Dataset yang disiapkan (sinkron dengan schema Modul 1 Anggun & Modul 2 Dhyva):
- *  - Akun A (id_user=1, pemilik utama) & Akun B (id_user=2, penguji isolasi lintas akun)
- *  - Event 101 (Akun A, draft, masa depan, tanpa proposal -> bebas edit & hapus)
- *  - Event 102 (Akun A, draft, masa depan, 1 kebutuhan Dana + 1 proposal PENDING -> boleh edit, blokir hapus 403)
- *  - Event 103 (Akun A, aktif, masa depan, poster PNG, 1 proposal ACCEPTED -> blokir edit 403 & blokir hapus 403)
- *  - Event 104 (Akun A, selesai, tanggal historis masa lalu, 1 proposal REJECTED -> uji baca/edit historis & retensi P3.3)
- *  - Event 201 (Akun B, draft, masa depan -> uji isolasi 404 terhadap Akun A)
- */
 const path = require('node:path');
 const { rm, lstat } = require('node:fs/promises');
 const { databaseOptions, assertLocalTestHost } = require('../config/databaseOptions');
@@ -68,11 +51,9 @@ async function resetModul1TestDataset({
 
   const clock = createTestClock(clockRef);
 
-  // 1. Bersihkan & buat ulang direktori media uji terisolasi
   await rm(mediaRootDir, { recursive: true, force: true });
   const media = await materializeSyntheticMedia(mediaRootDir);
 
-  // 2. Bangun ulang schema & data deterministik pada database *_test
   const conn = await mysql.createConnection(databaseOptions(process.env, { includeDatabase: false }));
   try {
     await conn.query(

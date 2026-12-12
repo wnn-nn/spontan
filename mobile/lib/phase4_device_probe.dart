@@ -1,5 +1,3 @@
-// Debug-only, isolated applicationId com.spontan.spontan.phase4probe.
-// No Firebase project is initialized and no real server/account is contacted.
 import 'dart:async';
 import 'dart:convert';
 
@@ -107,7 +105,7 @@ Future<void> main() async {
 
 Future<void> verifySqliteUpgrade() async {
   final path = p.join(await getDatabasesPath(), 'phase4_upgrade_fixture.db');
-  await deleteDatabase(path); // Only this isolated probe's generated fixture.
+  await deleteDatabase(path);
   var db = await openDatabase(
     path,
     version: 1,
@@ -130,7 +128,6 @@ Future<void> verifySqliteUpgrade() async {
     version: LocalDatabase.dbVersion,
     onUpgrade: LocalDatabase.upgradeSchema,
   );
-  // This entrypoint is an on-device test harness in an isolated package.
   // ignore: invalid_use_of_visible_for_testing_member
   LocalDatabase.instance.attachDatabaseForTesting(db);
   final legacy = await LocalDatabase.instance.loadNotifications();

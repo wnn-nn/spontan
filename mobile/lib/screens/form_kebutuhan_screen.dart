@@ -8,12 +8,6 @@ import '../models/event_model.dart';
 import '../models/kebutuhan_model.dart';
 import '../repositories/kebutuhan_repository.dart';
 
-/// Form untuk menambahkan atau mengedit satu kebutuhan sponsorship pada sebuah event.
-///
-/// Jika [existingKebutuhan] bernilai `null`, form bekerja dalam mode tambah.
-/// Jika [existingKebutuhan] diisi, field akan terisi otomatis dan menyimpan perubahan.
-/// Mengembalikan objek [KebutuhanModel] melalui [Navigator.pop] setelah
-/// penyimpanan berhasil. Data event hanya dibaca untuk mengambil [EventModel.idEvent].
 class FormKebutuhanScreen extends StatefulWidget {
   final EventModel event;
   final KebutuhanModel? existingKebutuhan;
@@ -40,8 +34,6 @@ class _FormKebutuhanScreenState extends State<FormKebutuhanScreen> {
 
   bool get _isEditMode => widget.existingKebutuhan != null;
 
-  // ── Lifecycle ──────────────────────────────────────────────────────────────
-
   @override
   void initState() {
     super.initState();
@@ -62,8 +54,6 @@ class _FormKebutuhanScreenState extends State<FormKebutuhanScreen> {
     _nilaiController.dispose();
     super.dispose();
   }
-
-  // ── Validasi ───────────────────────────────────────────────────────────────
 
   String? _validateJenis(String? value) {
     if (value == null || value.isEmpty) {
@@ -90,23 +80,19 @@ class _FormKebutuhanScreenState extends State<FormKebutuhanScreen> {
       return 'Nilai estimasi wajib diisi.';
     }
 
-    // Tolak desimal
     if (raw.contains('.') || raw.contains(',')) {
       return 'Nilai harus berupa angka bulat tanpa desimal.';
     }
 
-    // Tolak non-angka
     final parsed = int.tryParse(raw);
     if (parsed == null) {
       return 'Nilai harus berupa angka yang valid.';
     }
 
-    // Tolak negatif dan nol
     if (parsed <= 0) {
       return 'Nilai estimasi harus lebih dari Rp 0.';
     }
 
-    // Nilai minimum Rp 10.000
     if (parsed < 10000) {
       return 'Nilai estimasi minimal Rp 10.000.';
     }
@@ -114,10 +100,7 @@ class _FormKebutuhanScreenState extends State<FormKebutuhanScreen> {
     return null;
   }
 
-  // ── Submit ─────────────────────────────────────────────────────────────────
-
   Future<void> _handleSimpan() async {
-    // Paksa rebuild agar error dropdown jenis muncul
     setState(() {});
 
     final isValid = _formKey.currentState!.validate();
@@ -125,16 +108,13 @@ class _FormKebutuhanScreenState extends State<FormKebutuhanScreen> {
 
     if (!isValid || !isJenisValid) return;
 
-    // Backup validation: pastikan nilai benar-benar valid sebelum menyimpan
     final rawNilai = _nilaiController.text.trim();
     final parsedNilai = int.tryParse(rawNilai);
     if (parsedNilai == null || parsedNilai < 10000) return;
 
-    // Cegah double-tap: blokir tombol selama penyimpanan
     setState(() => _isSaving = true);
 
     try {
-      // Simulasi durasi ~1 detik sesuai spesifikasi
       final token = AuthStorage.cachedToken;
       await Future.delayed(const Duration(milliseconds: 1000));
       if (!mounted || token != AuthStorage.cachedToken) return;
@@ -159,7 +139,6 @@ class _FormKebutuhanScreenState extends State<FormKebutuhanScreen> {
 
       if (!mounted) return;
 
-      // Kembalikan hasil ke layar pemanggil
       Navigator.pop(context, saved);
     } catch (e) {
       if (!mounted) return;
@@ -187,7 +166,6 @@ class _FormKebutuhanScreenState extends State<FormKebutuhanScreen> {
     }
   }
 
-  /// Membangun teks satuan/keterangan untuk ditampilkan di kartu kebutuhan.
   String _buildSatuanKeterangan(String jenis, double nilai) {
     if (jenis == AppConstants.jenisKebutuhanMediaPartner) {
       return 'Publikasi Media Partner';
@@ -208,8 +186,6 @@ class _FormKebutuhanScreenState extends State<FormKebutuhanScreen> {
     }
     return buffer.toString().split('').reversed.join('');
   }
-
-  // ── Build ───────────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
@@ -243,23 +219,19 @@ class _FormKebutuhanScreenState extends State<FormKebutuhanScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Info Event
               _buildEventInfoBanner(),
               const SizedBox(height: 24),
 
-              // 1. Jenis Kebutuhan
               _buildFieldLabel('Jenis Kebutuhan', isRequired: true),
               const SizedBox(height: 8),
               _buildJenisDropdown(),
               const SizedBox(height: 20),
 
-              // 2. Deskripsi
               _buildFieldLabel('Deskripsi Kebutuhan', isRequired: true),
               const SizedBox(height: 8),
               _buildDeskripsiField(),
               const SizedBox(height: 20),
 
-              // 3. Nilai Estimasi
               _buildFieldLabel('Nilai Estimasi (Rp)', isRequired: true),
               const SizedBox(height: 8),
               _buildNilaiField(),
@@ -274,7 +246,6 @@ class _FormKebutuhanScreenState extends State<FormKebutuhanScreen> {
               ),
               const SizedBox(height: 36),
 
-              // Tombol Simpan
               _buildSimpanButton(),
               const SizedBox(height: 24),
             ],
@@ -283,8 +254,6 @@ class _FormKebutuhanScreenState extends State<FormKebutuhanScreen> {
       ),
     );
   }
-
-  // ── Komponen UI ────────────────────────────────────────────────────────────
 
   Widget _buildEventInfoBanner() {
     return Container(
@@ -334,7 +303,6 @@ class _FormKebutuhanScreenState extends State<FormKebutuhanScreen> {
   }
 
   Widget _buildJenisDropdown() {
-    // Gunakan FormField agar validasi dropdown terintegrasi dengan Form
     return FormField<String>(
       validator: _validateJenis,
       initialValue: _selectedJenis,

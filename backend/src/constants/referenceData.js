@@ -1,4 +1,3 @@
-// Daftar baku referensi SPONTAN sesuai PRD v1.1 §2.8 & Spesifikasi Workflow
 const CATEGORIES = [
   'Seminar',
   'Kompetisi',

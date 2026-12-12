@@ -1,6 +1,3 @@
-/// Entitas SponsorTersimpan (PRD v1.1 §1.7, FR-M3-01).
-///
-/// Bookmark sponsor sasaran yang disimpan mahasiswa per event untuk difollow-up.
 class SponsorTersimpanModel {
   final String id;
   final String idUser;

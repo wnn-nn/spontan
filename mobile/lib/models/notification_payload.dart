@@ -1,5 +1,3 @@
-/// Only entity IDs and version keys travel through system notification payloads.
-/// Display text is read from the account's verified REST snapshot.
 class NotificationPayload {
   final String type;
   final String? ownerId;

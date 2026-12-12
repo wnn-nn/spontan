@@ -1,14 +1,3 @@
-/**
- * Validasi Kualitas Deskripsi Event (Cerdas & Mencegah Teks Asal-asalan/Spam)
- * Aturan:
- * 1. Minimal 20 karakter, maksimal 3000 karakter (PRD v1.1 Modul 1).
- * 2. Bandingkan dengan Placeholder bawaan: Tidak boleh sama persis dengan teks panduan instruksi.
- * 3. Deteksi Huruf Berulang Berlebihan: Blokir jika mengandung huruf berulang (misal "aaaaaa", "zzzzzzzzz").
- * 4. Deteksi Huruf Mati Berurutan yang Tidak Wajar: Blokir deretan konsonan beruntun 6+ huruf (misal "asdfghjkl", "bcdfghjkl").
- * 5. Deteksi Keyboard Row Smashing: Blokir ketikan deretan tombol keyboard (misal "qwertyqwerty", "asdfghjkl", "zxcvbnm").
- * 6. Deteksi Kata Berulang (Spam): Blokir jika satu kata diulang berturut-turut atau mendominasi isi demi mengejar batas karakter.
- * 7. Minimal 10 huruf alfabet dan memiliki huruf vokal.
- */
 
 const KNOWN_PLACEHOLDERS = [
   'jelaskan tujuan kegiatan, latar belakang, dan manfaat bagi peserta',
@@ -36,7 +25,6 @@ function validateEventDescription(deskripsi) {
 
   const trimmed = deskripsi.trim();
 
-  // 1. Batas Panjang Karakter (20 - 3000 Karakter)
   if (trimmed.length < 20) {
     return 'Deskripsi event minimal harus 20 karakter.';
   }
@@ -44,7 +32,6 @@ function validateEventDescription(deskripsi) {
     return 'Deskripsi event maksimal 3000 karakter.';
   }
 
-  // 2. Bandingkan dengan Placeholder / Instruksi Bawaan
   const normalized = normalizeText(trimmed);
   for (const placeholder of KNOWN_PLACEHOLDERS) {
     if (normalized === normalizeText(placeholder)) {
@@ -52,29 +39,24 @@ function validateEventDescription(deskripsi) {
     }
   }
 
-  // 3. Deteksi Huruf/Karakter Berulang Berlebihan (misal: "aaaaaa", "zzzzzzzzz", ".........")
   if (/(.)\1{5,}/i.test(trimmed)) {
     return 'Deskripsi event mengandung karakter berulang yang tidak wajar.';
   }
 
-  // 4. Deteksi Keyboard Row Smashing (misal: "asdfghjkl", "qwertyqwerty", "zxcvbnm")
   const keyboardSmashRegex = /qwertyqwerty|asdfghjkl|zxcvbnm|qwertyuiop|poiuytrewq|lkjhgfdsa|mnbvcxz/i;
   if (keyboardSmashRegex.test(trimmed)) {
     return 'Deskripsi event terindikasi ketikan acak tombol keyboard (spam).';
   }
 
-  // 5. Deteksi Deretan Huruf Mati Berurutan yang Tidak Wajar (6+ konsonan beruntun)
   if (/[^aeiouAEIOU\d\s\W]{6,}/.test(trimmed)) {
     return 'Deskripsi event mengandung susunan huruf mati berurutan yang tidak wajar.';
   }
 
-  // 6. Deteksi Kata Berulang Berturut-turut (misal: "seminar seminar seminar seminar")
   const repeatedConsecutive = /\b([a-zA-Z0-9]+)\b(?:\s+\1\b){2,}/i;
   if (repeatedConsecutive.test(trimmed)) {
     return 'Deskripsi event terindikasi pengulangan kata yang sama berturut-turut.';
   }
 
-  // 7. Deteksi Dominasi Kata Tunggal (misal satu kata diulang demi mengejar minimal karakter)
   const words = trimmed
     .split(/[\s,.;:!?]+/)
     .map(w => w.toLowerCase())
@@ -98,7 +80,6 @@ function validateEventDescription(deskripsi) {
     }
   }
 
-  // 8. Kualitas Alfabet: Minimal 10 huruf & memiliki vokal
   const letterCount = (trimmed.match(/[a-zA-Z]/g) || []).length;
   if (letterCount < 10) {
     return 'Deskripsi event harus berupa kalimat yang jelas (minimal 10 huruf alfabet).';

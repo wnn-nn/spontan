@@ -73,7 +73,6 @@ void main() {
         ),
         equals('http://127.0.0.1:5000/api'),
       );
-      // LAN privat diizinkan pada debug, namun wajib HTTPS pada release
       expect(
         ApiConstants.validateBaseUrl(
           'http://10.228.126.191:5000/api',
@@ -172,7 +171,6 @@ void main() {
           );
           expect(registeredPayload, isNull);
 
-          // Perbaiki input menjadi valid
           await tester.enterText(
             find.byKey(const ValueKey('register-nama-field')),
             '  Citra Mahasiswa  ',
@@ -230,18 +228,15 @@ void main() {
       });
       final prefs = await SharedPreferences.getInstance();
 
-      // Migrasi otomatis saat pembacaan pertama
       final migrated = await AuthStorage.getToken();
       expect(migrated, 'legacy-plaintext-jwt');
       expect(encryptedStore, 'legacy-plaintext-jwt');
       expect(prefs.getString('spontan_auth_token'), isNull);
 
-      // Simpan token baru hanya ke secure channel
       await AuthStorage.saveToken('fresh-keystore-jwt');
       expect(encryptedStore, 'fresh-keystore-jwt');
       expect(prefs.getString('spontan_auth_token'), isNull);
 
-      // Logout menghapus dari secure channel & memori
       await SessionData.signOut();
       expect(encryptedStore, isNull);
       expect(AuthStorage.cachedToken, isNull);
@@ -284,11 +279,9 @@ void main() {
       await http.runWithClient(() async {
         final inFlightA = ApiService.getMyEvents();
 
-        // Sebelum request A selesai, user logout dan login sebagai Akun B
         await SessionData.signOut();
         await AuthStorage.saveToken('token-account-B');
 
-        // Sekarang respons terlambat Akun A tiba (bahkan membawa 200 OK data Akun A)
         slowResponseA.complete(
           http.Response(
             jsonEncode({
@@ -422,7 +415,6 @@ void main() {
         await tester.binding.setSurfaceSize(const Size(1080, 1100));
         addTearDown(() => tester.binding.setSurfaceSize(null));
 
-        // 1. Akun B (legacy tanpa NIM/prodi, 0 proposal, 0 bookmark)
         SharedPreferences.setMockInitialValues({
           'spontan_auth_token': 'token-user-B',
           'spontan_auth_user': jsonEncode({
@@ -500,7 +492,6 @@ void main() {
           );
           expect(find.text('Belum ada pengajuan proposal'), findsOneWidget);
 
-          // Buka tab Profil Akun B
           await tester.tap(find.text('Profil'));
           await tester.pumpAndSettle();
 
@@ -539,9 +530,7 @@ void main() {
             equals('Belum ada tersimpan'),
           );
 
-          // 2. Simulasi ganti sesi ke Akun A dengan metadata akademik lengkap & stub bookmark Wanda
           await SessionData.signOut();
-          // Bookmark and proposals refer to existing server events in Phase 3.
           remoteEvents = [
             for (final id in [101, 102, 103, 104, 999])
               {
@@ -616,7 +605,6 @@ void main() {
           );
           await tester.pumpAndSettle();
 
-          // Beranda Akun A: 2 Proposal Aktif (1 Pending + 1 Accepted), bukan dummy 3!
           expect(find.text('Halo, Anggun'), findsOneWidget);
           expect(
             tester
@@ -628,7 +616,6 @@ void main() {
           );
           expect(find.text('Total 3 riwayat pengajuan'), findsOneWidget);
 
-          // Profil Akun A menampilkan NIM, Prodi, Proposal & Stub Bookmark
           await tester.tap(find.text('Profil'));
           await tester.pumpAndSettle();
 
@@ -667,7 +654,6 @@ void main() {
             equals('2 Perusahaan'),
           );
 
-          // 3. Mutasi tanpa restart: tambah 1 bookmark & tambah 1 proposal pending baru
           await SponsorRepository.instance.toggleSaveSponsor('101', 'SPON-003');
           await ProposalRepository.instance.add(
             ProposalModel(
@@ -697,7 +683,6 @@ void main() {
             equals('4 Proposal (3 Aktif)'),
           );
 
-          // Ketuk Riwayat Proposal di Profil -> berpindah ke tab Proposal
           await tester.tap(find.text('Riwayat Proposal'));
           await tester.pumpAndSettle();
           expect(find.text('Ajukan Proposal'), findsOneWidget);
@@ -871,7 +856,6 @@ void main() {
         expect(selesaiBg, isNotNull);
         expect({draftBg, aktifBg, selesaiBg}.length, equals(3));
 
-        // Pull-to-refresh ProfileScreen menyegarkan identitas dari GET /api/auth/me
         await AuthStorage.saveToken('token-profile-refresh');
         await AuthStorage.saveUser(
           const UserModel(
@@ -988,7 +972,6 @@ void main() {
           throwsFormatException,
         );
 
-        // Kembalikan baseUrl default untuk tes berikutnya
         await ApiConstants.setBaseUrl('http://127.0.0.1:5000/api');
       },
     );

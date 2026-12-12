@@ -5,7 +5,7 @@ const multer = require('multer');
 const pool = require('../config/database');
 const { logSafeServerError } = require('../config/runtimeConfig');
 
-const maxProposalBytes = 10 * 1024 * 1024; // 10 MB (PRD v1.1 §3.1.D.2)
+const maxProposalBytes = 10 * 1024 * 1024;
 const proposalDirectory = process.env.PROPOSAL_DOC_DIR
   ? path.resolve(process.env.PROPOSAL_DOC_DIR)
   : path.join(__dirname, '../../uploads/proposal-documents');

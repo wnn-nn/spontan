@@ -21,7 +21,6 @@ const { posterDirectory } = require('./middleware/eventPosterUpload');
 const proposalDocumentRoutes = require('./routes/proposalDocumentRoutes');
 const { drainPosterCleanup } = require('./services/posterCleanup');
 
-// Validasi konfigurasi lingkungan sebelum membuka koneksi/listener
 validateRuntimeConfig();
 
 const app = express();
@@ -43,19 +42,16 @@ if (process.env.TRUST_PROXY !== undefined && String(process.env.TRUST_PROXY).tri
   app.set('trust proxy', 1);
 }
 
-// Middleware Global
 app.use(cors());
 app.use(enforceHttpsForNonLocalMiddleware);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// Logging request tersanitasi (tanpa query sensitif, header auth, token, atau email)
 app.use((req, res, next) => {
   console.log(`[${new Date().toLocaleTimeString()}] ${req.method} ${req.path}`);
   next();
 });
 
-// Root endpoint
 app.get('/', (req, res) => {
   res.status(200).json({
     status: 'ok',
@@ -75,7 +71,6 @@ app.get('/', (req, res) => {
 
 const pool = require('./config/database');
 
-// Health check endpoint
 app.get('/api/health', (req, res) => {
   res.status(200).json({
     status: 'ok',
@@ -84,9 +79,6 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-// Diagnostik development terbatas: MATI secara default pada runtime biasa & release.
-// Hanya aktif bila NODE_ENV=development DAN ENABLE_DEV_DIAGNOSTICS=true, wajib JWT valid,
-// serta TIDAK PERNAH mengembalikan baris/email akun lain (hanya hitungan agregat & milik pemanggil).
 if (isDevDiagnosticsEnabled()) {
   app.get('/api/debug/db', authMiddleware, async (req, res) => {
     try {
@@ -118,7 +110,6 @@ if (isDevDiagnosticsEnabled()) {
   });
 }
 
-// Routing API
 app.use('/api/auth', authRoutes);
 app.use('/api/reference-data', referenceRoutes);
 app.use('/api/events', eventRoutes);
@@ -133,7 +124,6 @@ app.use('/api/event-posters', express.static(posterDirectory, {
 }));
 app.use('/api/proposal-documents', proposalDocumentRoutes);
 
-// 404 Route Handler
 app.use((req, res) => {
   res.status(404).json({
     success: false,
@@ -141,7 +131,6 @@ app.use((req, res) => {
   });
 });
 
-// Global Error Handler (tanpa membocorkan pesan internal SQL/stack/token ke klien)
 app.use((err, req, res, next) => {
   logSafeServerError('UnhandledServerError', err);
   res.status(500).json({

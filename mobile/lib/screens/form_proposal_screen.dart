@@ -10,18 +10,12 @@ import '../models/sponsor_model.dart';
 import '../repositories/proposal_repository.dart';
 import 'proposal_detail_screen.dart';
 
-/// Layar Form Pembuatan, Edit Draft, Hapus Draft, dan Pengiriman Proposal (FR-M2-01, FR-M2-03, FR-M2-04).
-///
-/// Mengembalikan `true` via [Navigator.pop] apabila data proposal berubah
-/// (tersimpan sebagai draft, terkirim menjadi `Pending`, atau draft dihapus).
 class FormProposalScreen extends StatefulWidget {
   final EventModel? event;
   final SponsorModel? sponsor;
   final ProposalModel? existingDraft;
   final Future<PickedUploadFile?> Function()? onPickPdfOverride;
 
-  /// Membuka form proposal untuk [event] & [sponsor], atau mengarahkan ke
-  /// draft/detail yang sudah ada bila proposal belum selesai/ditolak.
   static Future<bool> openForSponsor(
     BuildContext context, {
     required EventModel? event,

@@ -315,7 +315,6 @@ class _LoginScreenState extends State<LoginScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // Tombol Status & Pengaturan Server Backend
                   Align(
                     alignment: Alignment.centerRight,
                     child: InkWell(
@@ -347,7 +346,6 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  // Logo Resmi SPONTAN Sesuai Figma
                   Center(
                     child: Container(
                       width: 84,
@@ -414,7 +412,6 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                   const SizedBox(height: 36),
 
-                  // Card Form Kontainer Modern
                   Container(
                     padding: const EdgeInsets.all(22),
                     decoration: BoxDecoration(
@@ -447,7 +444,6 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                         const SizedBox(height: 20),
 
-                        // Error Banner
                         if (_errorMessage != null) ...[
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -499,7 +495,6 @@ class _LoginScreenState extends State<LoginScreen> {
                           const SizedBox(height: 16),
                         ],
 
-                        // Email Field
                         const Text(
                           'Email Mahasiswa',
                           style: TextStyle(
@@ -541,7 +536,6 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                         const SizedBox(height: 16),
 
-                        // Password Field
                         const Text(
                           'Password',
                           style: TextStyle(
@@ -595,7 +589,6 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                         const SizedBox(height: 24),
 
-                        // Tombol Login (Solid Royal Blue Pill Button)
                         SizedBox(
                           height: 50,
                           child: ElevatedButton(
@@ -633,7 +626,6 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                   const SizedBox(height: 24),
 
-                  // Link Register
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [

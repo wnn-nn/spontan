@@ -6,7 +6,6 @@ import '../core/services/api_service.dart';
 import '../core/services/auth_storage.dart';
 import '../core/services/event_cache_scope.dart';
 
-/// Repository in-memory untuk master data [SponsorModel] dan bookmark [SponsorTersimpanModel] (PRD v1.1 §1.4 & §1.7, FR-M3-01).
 class SponsorRepository extends ChangeNotifier {
   static final SponsorRepository _instance = SponsorRepository._internal();
   static SponsorRepository get instance => _instance;
@@ -24,7 +23,6 @@ class SponsorRepository extends ChangeNotifier {
   int _sessionRevision = 0;
   bool _isSyncingBookmarks = false;
 
-  /// Kontrak stub / adapter sumber bookmark eksternal untuk integrasi Modul 3 Wanda (Task P2.4 -> P5.3).
   Future<List<SponsorTersimpanModel>> Function(String userId)?
   remoteBookmarkFetcher;
   Future<SponsorTersimpanModel> Function(
@@ -45,8 +43,6 @@ class SponsorRepository extends ChangeNotifier {
   String? get activeUserId => _activeUserId;
   bool get isSyncingBookmarks => _isSyncingBookmarks;
 
-  /// Bila ada sesi login aktif, isolasi bookmark per akun (`_activeUserId`);
-  /// bila tidak ada sesi (unit test standalone Modul 3), gunakan scope `'demo'`.
   String get _effectiveOwnerId =>
       (_activeUserId != null && _activeUserId!.isNotEmpty)
       ? _activeUserId!
@@ -114,7 +110,6 @@ class SponsorRepository extends ChangeNotifier {
               ),
         );
     } catch (_) {
-      // Pertahankan state bookmark akun saat ini jika stub/API gagal
     } finally {
       _isSyncingBookmarks = false;
       if (rev == _sessionRevision) {
@@ -248,7 +243,6 @@ class SponsorRepository extends ChangeNotifier {
       ),
     ]);
 
-    // Initial default saved sponsors khusus scope 'demo' (untuk unit test standalone tanpa login)
     _savedSponsors.addAll([
       SponsorTersimpanModel(
         id: 'BM-001',
@@ -274,19 +268,14 @@ class SponsorRepository extends ChangeNotifier {
     ]);
   }
 
-  // ── Read Master Data ───────────────────────────────────────────────────────
-
-  /// Mengambil seluruh data sponsor yang tersedia di sistem.
   Future<List<SponsorModel>> getAll() async {
     return List.unmodifiable(_sponsors);
   }
 
-  /// Mencari sponsor berdasarkan [idSponsor].
   Future<SponsorModel?> getById(String idSponsor) async {
     return getSponsorById(idSponsor);
   }
 
-  /// Mencari sponsor berdasarkan [idSponsor] secara langsung (sinkron).
   SponsorModel? getSponsorById(String idSponsor) {
     try {
       return _sponsors.firstWhere((s) => s.idSponsor == idSponsor);
@@ -295,9 +284,6 @@ class SponsorRepository extends ChangeNotifier {
     }
   }
 
-  // ── Bookmark / Sponsor Sasaran (FR-M3-01) ──────────────────────────────────
-
-  /// Memeriksa apakah sponsor tertentu sudah disimpan di event tersebut oleh akun aktif.
   Future<bool> isSponsorSaved(String eventId, String sponsorId) async {
     final owner = _effectiveOwnerId;
     return _savedSponsors.any(
@@ -306,7 +292,6 @@ class SponsorRepository extends ChangeNotifier {
     );
   }
 
-  /// Mengambil data bookmark spesifik untuk [eventId] dan [sponsorId] milik akun aktif.
   Future<SponsorTersimpanModel?> getSavedBookmark(
     String eventId,
     String sponsorId,
@@ -324,15 +309,11 @@ class SponsorRepository extends ChangeNotifier {
     }
   }
 
-  /// Mengambil catatan khusus yang tersimpan pada sponsor sasaran (bookmark).
-  /// Mengembalikan string kosong jika belum ada catatan.
   Future<String> getSponsorNote(String eventId, String sponsorId) async {
     final bookmark = await getSavedBookmark(eventId, sponsorId);
     return bookmark?.catatan ?? '';
   }
 
-  /// Memperbarui atau menambahkan catatan untuk sponsor sasaran.
-  /// Jika sponsor belum di-bookmark, akan otomatis disimpan ke daftar sasaran.
   Future<void> updateSponsorNote(
     String eventId,
     String sponsorId,
@@ -399,10 +380,6 @@ class SponsorRepository extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Menyimpan atau menghapus sponsor dari "Daftar Sponsor Sasaran" (Bookmark).
-  ///
-  /// Mengembalikan `true` jika status berubah menjadi disimpan (saved),
-  /// atau `false` jika status berubah menjadi dihapus (un-saved).
   Future<bool> toggleSaveSponsor(
     String eventId,
     String sponsorId, {
@@ -473,7 +450,6 @@ class SponsorRepository extends ChangeNotifier {
     }
   }
 
-  /// Mengambil daftar sponsor yang disimpan untuk [eventId] tertentu milik akun aktif.
   Future<List<SponsorModel>> getSavedSponsorsByEvent(String eventId) async {
     final owner = _effectiveOwnerId;
     final sponsorIds = _savedSponsors
@@ -483,7 +459,6 @@ class SponsorRepository extends ChangeNotifier {
     return _sponsors.where((s) => sponsorIds.contains(s.idSponsor)).toList();
   }
 
-  /// Mengambil seluruh sponsor sasaran yang tersimpan beserta info bookmark untuk akun aktif.
   Future<List<Map<String, dynamic>>> getAllSavedSponsors() async {
     final owner = _effectiveOwnerId;
     final List<Map<String, dynamic>> results = [];

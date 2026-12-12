@@ -15,7 +15,6 @@ class EventReconciler {
     SponsorRepository.instance.reconcileEvents();
     await KebutuhanRepository().reconcileEvents();
     if (epoch != AuthStorage.sessionEpoch) return;
-    // Do not infer history retention from the active event list.
     await ProposalRepository.instance.refreshProposalStatuses();
   }
 

@@ -8,7 +8,6 @@ import '../repositories/proposal_repository.dart';
 import '../repositories/sponsor_repository.dart';
 import 'form_proposal_screen.dart';
 
-/// Layar Detail Profil Sponsor dan Breakdown Skor Matching (PRD v1.1 §1.4, §1.5, §2.8, FR-M3-01, FR-M3-02).
 class SponsorDetailScreen extends StatefulWidget {
   final SponsorModel sponsor;
   final MatchingScoreModel? score;
@@ -337,31 +336,25 @@ class _SponsorDetailScreenState extends State<SponsorDetailScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // 1. HERO HEADER SPONSOR CARD
             _buildSponsorHeaderCard(sponsor),
             const SizedBox(height: 16),
 
-            // 2. BREAKDOWN MATCHING SCORE CARD (Jika ada data score)
             if (score != null) ...[
               _buildMatchingScoreSection(score),
               const SizedBox(height: 16),
             ],
 
-            // 3. PREFERENSI & KRITERIA SPONSOR
             _buildPreferensiSection(sponsor),
             const SizedBox(height: 16),
 
-            // 4. FIELD CATATAN SPONSOR SASARAN (Hanya muncul jika sponsor tersimpan di bookmark)
             if (_isSaved) ...[
               _buildCatatanSection(),
               const SizedBox(height: 16),
             ],
 
-            // 5. KONTAK & INFORMASI CSR
             _buildContactSection(sponsor),
             const SizedBox(height: 24),
 
-            // 6. TOMBOL AKSI UTAMA
             _buildActionButtons(),
             const SizedBox(height: 20),
           ],
@@ -533,7 +526,6 @@ class _SponsorDetailScreenState extends State<SponsorDetailScreen> {
           ),
           const SizedBox(height: 14),
 
-          // Mini progress bar
           ClipRRect(
             borderRadius: BorderRadius.circular(4),
             child: LinearProgressIndicator(
@@ -551,7 +543,6 @@ class _SponsorDetailScreenState extends State<SponsorDetailScreen> {
           const Divider(height: 1, color: AppColors.borderLight),
           const SizedBox(height: 14),
 
-          // 3 Parameter Breakdown (PRD §2.8.2: P1=40, P2=30, P3=30)
           const Text(
             'RINCIAN PARAMETER MATCHING',
             style: TextStyle(
@@ -583,7 +574,6 @@ class _SponsorDetailScreenState extends State<SponsorDetailScreen> {
             30,
           ),
 
-          // Catatan Kurang jika ada
           if (score.catatanKurang.isNotEmpty) ...[
             const SizedBox(height: 14),
             Container(
@@ -697,15 +687,12 @@ class _SponsorDetailScreenState extends State<SponsorDetailScreen> {
           ),
           const SizedBox(height: 14),
 
-          // Kategori
           _buildChipGroup('Kategori Event Didukung', sponsor.preferensiKategori, const Color(0xFFEFF6FF), AppColors.primary),
           const SizedBox(height: 12),
 
-          // Target Audience
           _buildChipGroup('Target Audiens Disasar', sponsor.preferensiTargetAudience, const Color(0xFFF0FDF4), const Color(0xFF16A34A)),
           const SizedBox(height: 12),
 
-          // Bentuk Sponsorship
           _buildChipGroup('Bentuk Dukungan Tersedia', sponsor.preferensiJenisSponsorship, const Color(0xFFFFF7ED), const Color(0xFFEA580C)),
         ],
       ),
@@ -917,7 +904,6 @@ class _SponsorDetailScreenState extends State<SponsorDetailScreen> {
   Widget _buildActionButtons() {
     return Row(
       children: [
-        // Bookmark Button
         Expanded(
           flex: 2,
           child: OutlinedButton.icon(
@@ -945,7 +931,6 @@ class _SponsorDetailScreenState extends State<SponsorDetailScreen> {
         ),
         const SizedBox(width: 10),
 
-        // Ajukan Proposal Button
         Expanded(
           flex: 3,
           child: ElevatedButton.icon(

@@ -9,8 +9,6 @@ import '../core/constants/api_constants.dart';
 import '../core/constants/app_colors.dart';
 import '../services/proposal_document_service.dart';
 
-/// Layar pratinjau dokumen PDF proposal (dari server `/api/proposal-documents/...`
-/// maupun file lokal perangkat).
 class ProposalPdfPreviewScreen extends StatefulWidget {
   final String fileReference;
   final String? title;

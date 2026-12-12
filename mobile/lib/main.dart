@@ -16,21 +16,17 @@ void main() => bootstrap();
 Future<void> bootstrap({bool initializeMessaging = true}) async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Inisialisasi Firebase & layanan notifikasi FCM (khusus Android saat runtime)
   if (initializeMessaging) {
     await NotificationService.instance.init();
   } else {
     await NotificationService.instance.initializeLocalDevice();
   }
 
-  // Deteksi dan inisialisasi URL API backend
   await ApiConstants.init();
 
-  // Periksa apakah token autentikasi sudah tersimpan
   final token = await AuthStorage.getToken();
   final isLoggedIn = token != null && token.isNotEmpty;
 
-  // Muat data lokal persisten (kebutuhan, proposal, notifikasi) untuk dukungan offline & sinkronisasi
   await KebutuhanRepository().initLocalStorage();
   await ProposalRepository.instance.initLocalStorage();
   await NotificationRepository.instance.initLocalStorage();
@@ -49,9 +45,6 @@ class SpontanApp extends StatelessWidget {
       title: 'SPONTAN',
       debugShowCheckedModeBanner: false,
       navigatorKey: NotificationService.instance.navigatorKey,
-      // Modul 2: RouteGenerator mendaftarkan rute AppRoutes.kebutuhan
-      // dan AppRoutes.kebutuhanTambah. Rute Modul 1 juga terdaftar di sana
-      // namun navigasi Modul 1 tetap menggunakan Navigator.push seperti semula.
       onGenerateRoute: RouteGenerator.onGenerateRoute,
       theme: ThemeData(
         useMaterial3: true,

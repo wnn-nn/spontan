@@ -123,7 +123,6 @@ void main() {
       await tester.tap(find.text('Beranda'));
       await tester.pumpAndSettle();
       expect(find.text('Seminar Kampus Baru'), findsOneWidget);
-      // The complete PUT response updates the shared store without a second GET.
       expect(listLoads, greaterThanOrEqualTo(1));
     }, () => client);
   });

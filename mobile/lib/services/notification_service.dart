@@ -24,7 +24,6 @@ import '../repositories/proposal_repository.dart';
 import '../routes/app_routes.dart';
 import 'event_notification_coordinator.dart';
 
-/// Status gabungan izin notifikasi OS dan konfigurasi channel Android.
 class NotificationDeviceStatus {
   final bool appEnabled;
   final bool channelExists;
@@ -44,8 +43,6 @@ class NotificationDeviceStatus {
   bool get needsUserAction => !appEnabled || isChannelRestricted;
 }
 
-/// Handler untuk pesan FCM yang tiba saat aplikasi berada di background
-/// atau sudah ditutup (terminated, non force-stop).
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   try {
@@ -56,15 +53,13 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
     }
     final payload = NotificationPayload.parse(message.data);
     if (payload?.ownerId == null) {
-      return; // Unscoped legacy pushes cannot select an account.
+      return;
     }
     final db = LocalDatabase.instance;
     if (!await db.ensureInitialized()) return;
     if (await db.getOwnerUserId() != payload!.ownerId) return;
     await db.queueNotificationHint(payload.toJson());
 
-    // Untuk pesan data-only FCM (tanpa blok `notification` dari server),
-    // tampilkan heads-up notification native agar muncul di layar & panel Android.
     if (message.notification == null &&
         !kIsWeb &&
         defaultTargetPlatform == TargetPlatform.android) {
@@ -134,9 +129,6 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   }
 }
 
-/// Mengatur izin notifikasi, pemeriksaan channel Android, registrasi FCM,
-/// notifikasi pop-up heads-up Android, sinkronisasi ke [NotificationRepository],
-/// serta navigasi notifikasi untuk SPONTAN.
 class NotificationService implements EventNotificationDevice {
   NotificationService._internal();
 
@@ -156,24 +148,18 @@ class NotificationService implements EventNotificationDevice {
   final FlutterLocalNotificationsPlugin _localNotifications =
       FlutterLocalNotificationsPlugin();
 
-  /// Firebase Installation ID perangkat ini (untuk diagnostik debug).
   final ValueNotifier<String?> installationId = ValueNotifier<String?>(null);
 
-  /// FCM Registration Token perangkat ini (disinkronkan ke backend saat login).
   final ValueNotifier<String?> fcmToken = ValueNotifier<String?>(null);
 
-  /// Status izin notifikasi pengguna.
   final ValueNotifier<AuthorizationStatus?> authorizationStatus =
       ValueNotifier<AuthorizationStatus?>(null);
 
-  /// Status detail izin aplikasi & channel heads-up Android.
   final ValueNotifier<NotificationDeviceStatus?> deviceStatus =
       ValueNotifier<NotificationDeviceStatus?>(null);
 
-  /// Pesan kesalahan sinkronisasi pengingat terbaru (jika ada).
   final ValueNotifier<String?> lastError = ValueNotifier<String?>(null);
 
-  /// Pesan kesalahan registrasi FCM / token perangkat terbaru (jika ada).
   final ValueNotifier<String?> fcmError = ValueNotifier<String?>(null);
 
   StreamSubscription<String>? _registrationSubscription;
@@ -272,7 +258,6 @@ class NotificationService implements EventNotificationDevice {
     }
   }
 
-  /// Saat ini konfigurasi Firebase (`firebase_options.dart`) tersedia untuk Android.
   bool get isSupportedPlatform =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
@@ -439,7 +424,6 @@ class NotificationService implements EventNotificationDevice {
     }
   }
 
-  /// Menyelaraskan token perangkat FCM ke backend untuk sesi login aktif.
   Future<bool> syncDeviceTokenWithBackend() async {
     final owner = _verifiedOwner;
     final token = fcmToken.value?.trim();
@@ -461,7 +445,6 @@ class NotificationService implements EventNotificationDevice {
     return ok;
   }
 
-  /// Menampilkan pop-up notifikasi lokal untuk memastikan channel heads-up Android aktif.
   Future<void> showLocalTestPopup() async {
     const testMessage = RemoteMessage(
       notification: RemoteNotification(
@@ -490,7 +473,6 @@ class NotificationService implements EventNotificationDevice {
     });
   }
 
-  /// Memproses notifikasi yang men-trigger peluncuran aplikasi dari kondisi terminated.
   Future<void> processPendingNavigation() async {
     if (AuthStorage.cachedToken == null || AuthStorage.cachedToken!.isEmpty) {
       _pendingNavigationMessage = null;
@@ -517,7 +499,6 @@ class NotificationService implements EventNotificationDevice {
     await handleMessageTap(pending);
   }
 
-  /// Membersihkan antrean navigasi notifikasi, token FCM, & pop-up lokal milik sesi lama saat logout / ganti akun.
   Future<void> clearPendingSessionState({String? previousAuthToken}) async {
     final tokenToRevoke = fcmToken.value?.trim() ?? _lastSyncedToken;
     _verifiedOwner = null;
@@ -556,7 +537,6 @@ class NotificationService implements EventNotificationDevice {
     }
   }
 
-  /// Menyimpan pesan FCM ke [NotificationRepository] agar muncul di tab Notifikasi.
   void recordRemoteMessage(
     RemoteMessage message, {
     bool showForegroundPopup = false,
@@ -603,8 +583,6 @@ class NotificationService implements EventNotificationDevice {
     final isConsoleNotification =
         message.notification != null && !hasForeignOwner && !hasUnsupportedVersion;
 
-    // Legacy standalone/demo proposal notifications remain compatible. Real
-    // accounts always validate entity ownership before accepting display text.
     if (AuthStorage.cachedToken != null &&
         (_verifiedOwner == null ||
             hasForeignOwner ||
@@ -736,7 +714,6 @@ class NotificationService implements EventNotificationDevice {
         }
       }
     } catch (_) {
-      /* REST snapshot will retry; never trust unverified push text. */
     }
   }
 
@@ -785,8 +762,6 @@ class NotificationService implements EventNotificationDevice {
     return 'matching';
   }
 
-  /// Menampilkan pop-up notifikasi sistem (heads-up) dari layar atas HP
-  /// untuk aktivitas aplikasi (mis. Proposal Terkirim / Diterima / Ditolak).
   Future<bool> showSystemPopup({
     required String title,
     required String body,
@@ -816,8 +791,6 @@ class NotificationService implements EventNotificationDevice {
     );
   }
 
-  /// Menampilkan pop-up notifikasi sistem (heads-up) native Android dengan judul & isi relevan
-  /// saat perangkat terbuka maupun saat layar terkunci.
   Future<bool> _showHeadsUpNotification(
     RemoteMessage message, {
     int? notificationId,
@@ -873,7 +846,6 @@ class NotificationService implements EventNotificationDevice {
     }
   }
 
-  /// Menangani klik notifikasi FCM untuk membuka halaman tujuan terkait.
   Future<void> handleMessageTap(RemoteMessage message) async {
     await handleDataNavigation(message.data);
   }
@@ -950,8 +922,6 @@ class NotificationService implements EventNotificationDevice {
           navigatorKey.currentState?.pushNamed(AppRoutes.savedSponsors);
           return;
         }
-        // Refresh even when a cached proposal exists. A stale cache cannot prove
-        // current ownership or that the proposal still exists after deletion.
         await ProposalRepository.instance.refreshProposalStatuses();
         if (epoch != AuthStorage.sessionEpoch || owner != _verifiedOwner) return;
         if (ProposalRepository.instance.lastSyncUsedFallback) {
@@ -1077,7 +1047,6 @@ class NotificationService implements EventNotificationDevice {
     }
   }
 
-  /// Membaca status izin aplikasi dan status channel heads-up dari Android OS.
   Future<NotificationDeviceStatus> refreshPermissionAndChannelStatus() async {
     if (!isSupportedPlatform) {
       const unsupported = NotificationDeviceStatus(
@@ -1111,7 +1080,6 @@ class NotificationService implements EventNotificationDevice {
         return status;
       }
     } catch (_) {
-      // Fallback ke flutter_local_notifications jika channel native belum tersedia (mis. VM test).
     }
 
     final enabled = _localNotificationsReady
@@ -1143,7 +1111,6 @@ class NotificationService implements EventNotificationDevice {
     return status.appEnabled && !status.channelBlocked;
   }
 
-  /// Meminta izin notifikasi secara kontekstual SATU kali pasca-login bila belum aktif.
   Future<void> requestContextualPermissionIfNeeded() async {
     if (!isSupportedPlatform || _promptedInCurrentRun) return;
     _promptedInCurrentRun = true;
@@ -1173,10 +1140,6 @@ class NotificationService implements EventNotificationDevice {
     await reconcileCachedSchedules();
   }
 
-  /// Alur cerdas tombol "Aktifkan Notifikasi":
-  /// 1) Jika belum diizinkan & belum pernah ditolak permanen -> minta dialog runtime Android.
-  /// 2) Jika tetap ditolak (ditolak permanen) -> buka Setelan Notifikasi Aplikasi Android.
-  /// 3) Jika izin aplikasi aktif tetapi channel dimatikan/dibatasi -> buka Setelan Channel Android.
   Future<void> requestOrOpenNotificationSettings() async {
     if (!isSupportedPlatform) return;
     if (!_localNotificationsReady) await _initLocalNotifications();
@@ -1194,8 +1157,6 @@ class NotificationService implements EventNotificationDevice {
         final after = await refreshPermissionAndChannelStatus();
         if (after.appEnabled && !after.isChannelRestricted) return;
       } else {
-        // Coba prompt sekali lagi (Android 13 mengizinkan 2x sebelum permanently denied);
-        // bila tetap false tanpa dialog, langsung arahkan ke Setelan Android.
         final sw = Stopwatch()..start();
         await requestDevicePermission();
         sw.stop();

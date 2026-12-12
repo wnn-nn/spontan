@@ -9,16 +9,7 @@ import '../core/services/local_database.dart';
 import '../core/services/event_cache_scope.dart';
 import '../models/kebutuhan_model.dart';
 
-/// Repository in-memory untuk mengelola data [KebutuhanModel].
-///
-/// Seluruh data disimpan sementara menggunakan [List] di memori.
-/// Kebutuhan dari satu event tidak akan tercampur dengan event lain
-/// karena setiap operasi membaca/menulis berdasarkan [eventId].
-///
-/// Semua fungsi mengembalikan [Future] agar konsisten dengan pola
-/// asynchronous project dan mudah digantikan implementasi backend di kemudian hari.
 class KebutuhanRepository {
-  /// Singleton instance agar satu List digunakan di seluruh aplikasi.
   static final KebutuhanRepository _instance = KebutuhanRepository._internal();
 
   factory KebutuhanRepository() => _instance;
@@ -28,10 +19,8 @@ class KebutuhanRepository {
   static const String _storageKey = 'spontan_local_kebutuhan_v1';
   static const String _seededKey = 'spontan_local_kebutuhan_seeded_v1';
 
-  /// Penyimpanan in-memory seluruh kebutuhan.
   final List<KebutuhanModel> _items = [];
 
-  /// Menandai event yang sudah pernah di-seed data demo agar item yang dihapus tidak muncul kembali.
   final Set<String> _seededEventIds = {};
 
   int _sessionRevision = 0;
@@ -45,7 +34,6 @@ class KebutuhanRepository {
     await _persistToLocal();
   }
 
-  /// Memuat data kebutuhan yang tersimpan secara lokal di SQLite (atau SharedPreferences fallback).
   Future<void> initLocalStorage({SharedPreferences? prefs}) async {
     try {
       _prefs =
@@ -54,7 +42,6 @@ class KebutuhanRepository {
             const Duration(milliseconds: 400),
           );
     } catch (_) {
-      // Abaikan jika SharedPreferences belum tersedia di lingkungan test
     }
 
     try {
@@ -72,7 +59,6 @@ class KebutuhanRepository {
             ..addAll(sqliteSeeded);
           return;
         }
-        // Migrasi satu kali dari SharedPreferences lama ke SQLite
         _loadFromPrefs();
         if (_items.isNotEmpty || _seededEventIds.isNotEmpty) {
           await LocalDatabase.instance.replaceKebutuhan(
@@ -124,7 +110,6 @@ class KebutuhanRepository {
       );
       await prefs.setStringList(_seededKey, _seededEventIds.toList());
     } catch (_) {
-      // Abaikan kegagalan persistence di lingkungan unit test tanpa channel
     }
   }
 
@@ -150,7 +135,6 @@ class KebutuhanRepository {
     } catch (_) {}
   }
 
-  /// Mengisi data awal demo satu kali untuk [eventId] jika belum pernah di-seed.
   Future<void> seedDemoIfNeeded(
     String eventId,
     List<KebutuhanModel> defaults,
@@ -164,12 +148,6 @@ class KebutuhanRepository {
     await _persistToLocal();
   }
 
-  // ── Read ───────────────────────────────────────────────────────────────────
-
-  /// Mengambil semua kebutuhan yang terkait dengan [eventId] tertentu.
-  ///
-  /// Jika [apiFetcher] disediakan atau user sudah login dan backend tersedia,
-  /// mencoba sinkronisasi dari API dengan fallback aman ke memori lokal (NFR-06).
   Future<List<KebutuhanModel>> getByEvent(
     String eventId, {
     Future<List<KebutuhanModel>> Function(String eventId)? apiFetcher,
@@ -190,7 +168,6 @@ class KebutuhanRepository {
       } on ApiFailure catch (e) {
         if (e.statusCode == 401 || e.isStaleSession) rethrow;
       } catch (_) {
-        // Fallback aman ke penyimpanan lokal jika backend belum aktif
       }
     }
 
@@ -204,10 +181,6 @@ class KebutuhanRepository {
 
   bool _isServerId(String id) => int.tryParse(id.trim()) != null;
 
-  // ── Create ─────────────────────────────────────────────────────────────────
-
-  /// Menambahkan [kebutuhan] baru ke repository, menyimpan ke cache lokal perangkat,
-  /// dan menyinkronkannya ke API bila login.
   Future<KebutuhanModel> add(KebutuhanModel kebutuhan) async {
     final revision = _sessionRevision;
     KebutuhanModel toStore = kebutuhan;
@@ -225,11 +198,6 @@ class KebutuhanRepository {
     return toStore;
   }
 
-  // ── Update ─────────────────────────────────────────────────────────────────
-
-  /// Memperbarui kebutuhan yang sudah ada berdasarkan [kebutuhan.id].
-  ///
-  /// Melempar [ArgumentError] jika kebutuhan dengan ID tersebut tidak ditemukan.
   Future<KebutuhanModel> update(KebutuhanModel kebutuhan) async {
     final revision = _sessionRevision;
     final index = _items.indexWhere((k) => k.id == kebutuhan.id);
@@ -253,11 +221,6 @@ class KebutuhanRepository {
     return updated;
   }
 
-  // ── Delete ─────────────────────────────────────────────────────────────────
-
-  /// Menghapus kebutuhan berdasarkan [id].
-  ///
-  /// Tidak melakukan apa-apa jika ID tidak ditemukan (idempotent).
   Future<void> delete(String id) async {
     final revision = _sessionRevision;
     if (_hasAuthToken && _isServerId(id)) {

@@ -1,8 +1,5 @@
 import 'package:flutter/material.dart';
 
-/// Entitas Sponsor (PRD v1.1 §1.4).
-///
-/// Data profil perusahaan/brand calon sponsor yang ada di sistem (read-only bagi mahasiswa).
 class SponsorModel {
   final String idSponsor;
   final String namaBrand;
@@ -14,7 +11,6 @@ class SponsorModel {
   final List<String> preferensiJenisSponsorship;
   final String? kontakEmail;
 
-  // Visual helper untuk UI (Figma matching)
   final String? customInitials;
   final Color? customAvatarBg;
   final Color? customAvatarColor;
@@ -34,7 +30,6 @@ class SponsorModel {
     this.customAvatarColor,
   });
 
-  /// Inisial brand sponsor (misal "TI" untuk PT Telkom Indonesia, "BN" untuk Bank Nagari).
   String get initials {
     if (customInitials != null && customInitials!.isNotEmpty) {
       return customInitials!;

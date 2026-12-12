@@ -98,7 +98,6 @@ class ApiService {
     }
   }
 
-  // Helper Headers dengan Bearer Token
   static Future<Map<String, String>> _getHeaders({bool withAuth = true}) async {
     final headers = <String, String>{
       'Content-Type': 'application/json',
@@ -111,13 +110,11 @@ class ApiService {
           headers['Authorization'] = 'Bearer $token';
         }
       } catch (_) {
-        // Abaikan jika SharedPreferences belum diinisialisasi di lingkungan test
       }
     }
     return headers;
   }
 
-  /// Helper terpadu untuk request REST API Modul 2 (mengurangi duplikasi error handling).
   static Future<dynamic> _sendModul2Request({
     required String method,
     required String urlString,
@@ -214,7 +211,6 @@ class ApiService {
     }
   }
 
-  /// Mengirim proposal dengan multipart file PDF bila file lokal tersedia, atau JSON biasa.
   static Future<ProposalModel> _sendProposalWithOptionalFile({
     required String method,
     required String urlString,
@@ -314,7 +310,6 @@ class ApiService {
     }
   }
 
-  // 1. Auth: Register
   static Future<Map<String, dynamic>> register({
     required String nama,
     required String email,
@@ -400,7 +395,6 @@ class ApiService {
     }
   }
 
-  // 2. Auth: Login
   static Future<Map<String, dynamic>> login({
     required String email,
     required String password,
@@ -717,7 +711,6 @@ class ApiService {
     return disposition;
   }
 
-  // 7. Modul 2 - Kebutuhan Sponsorship: GET /api/kebutuhan?id_event=...
   static Future<List<KebutuhanModel>> getKebutuhanByEvent(
     String eventId, {
     http.Client? client,
@@ -735,7 +728,6 @@ class ApiService {
     return [];
   }
 
-  // 8. Modul 2 - Kebutuhan Sponsorship: POST /api/kebutuhan
   static Future<KebutuhanModel> createKebutuhan(
     KebutuhanModel kebutuhan, {
     http.Client? client,
@@ -749,7 +741,6 @@ class ApiService {
     return KebutuhanModel.fromJson(data as Map<String, dynamic>);
   }
 
-  // 9. Modul 2 - Kebutuhan Sponsorship: PUT /api/kebutuhan/:id
   static Future<KebutuhanModel> updateKebutuhan(
     KebutuhanModel kebutuhan, {
     http.Client? client,
@@ -763,7 +754,6 @@ class ApiService {
     return KebutuhanModel.fromJson(data as Map<String, dynamic>);
   }
 
-  // 10. Modul 2 - Kebutuhan Sponsorship: DELETE /api/kebutuhan/:id
   static Future<void> deleteKebutuhan(String id, {http.Client? client}) async {
     await _sendModul2Request(
       method: 'DELETE',
@@ -772,7 +762,6 @@ class ApiService {
     );
   }
 
-  // 11. Modul 2 - Proposals: GET /api/proposals
   static Future<List<ProposalModel>> getProposals({http.Client? client}) async {
     final data = await _sendModul2Request(
       method: 'GET',
@@ -787,7 +776,6 @@ class ApiService {
     return [];
   }
 
-  // 12. Modul 2 - Proposals: POST /api/proposals
   static Future<ProposalModel> createProposal(
     ProposalModel proposal, {
     http.Client? client,
@@ -800,7 +788,6 @@ class ApiService {
     );
   }
 
-  // 13. Modul 2 - Proposals: PUT /api/proposals/:id
   static Future<ProposalModel> updateProposal(
     ProposalModel proposal, {
     http.Client? client,
@@ -813,7 +800,6 @@ class ApiService {
     );
   }
 
-  // 14. Modul 2 - Proposals: PATCH /api/proposals/:id/submit
   static Future<ProposalModel> submitProposal(
     String id, {
     http.Client? client,
@@ -826,7 +812,6 @@ class ApiService {
     return ProposalModel.fromJson(data as Map<String, dynamic>);
   }
 
-  // 15. Modul 2 & 3 - Proposals: PATCH /api/proposals/:id/cancel
   static Future<ProposalModel> cancelProposal(
     String id,
     String alasanPembatalan, {
@@ -841,7 +826,6 @@ class ApiService {
     return ProposalModel.fromJson(data as Map<String, dynamic>);
   }
 
-  // 16. Modul 2 - Proposals: DELETE /api/proposals/:id
   static Future<void> deleteProposal(String id, {http.Client? client}) async {
     await _sendModul2Request(
       method: 'DELETE',
@@ -850,7 +834,6 @@ class ApiService {
     );
   }
 
-  // 16b. Modul 3 - Saved Sponsors (Bookmark): GET /api/saved-sponsors
   static Future<List<SponsorTersimpanModel>> getSavedSponsors({
     String? eventId,
     http.Client? client,
@@ -870,7 +853,6 @@ class ApiService {
         .toList();
   }
 
-  // 16c. Modul 3 - Saved Sponsors (Bookmark): POST /api/saved-sponsors
   static Future<SponsorTersimpanModel> createSavedSponsor({
     required String eventId,
     required String sponsorId,
@@ -893,7 +875,6 @@ class ApiService {
     return SponsorTersimpanModel.fromJson(data as Map<String, dynamic>);
   }
 
-  // 16d. Modul 3 - Saved Sponsors (Bookmark): PATCH /api/saved-sponsors/:id/note
   static Future<SponsorTersimpanModel> updateSavedSponsorNote(
     String id,
     String? catatan, {
@@ -913,7 +894,6 @@ class ApiService {
     return SponsorTersimpanModel.fromJson(data as Map<String, dynamic>);
   }
 
-  // 16e. Modul 3 - Saved Sponsors (Bookmark): DELETE /api/saved-sponsors/:id
   static Future<void> deleteSavedSponsor(
     String id, {
     http.Client? client,
@@ -925,7 +905,6 @@ class ApiService {
     );
   }
 
-  // 17. Notifikasi FCM - POST /api/notifications/device-token
   static Future<bool> registerDeviceToken(
     String fcmToken, {
     String platform = 'android',
@@ -959,7 +938,6 @@ class ApiService {
     }
   }
 
-  // 18. Notifikasi FCM - DELETE /api/notifications/device-token (dipanggil saat logout)
   static Future<bool> unregisterDeviceToken({
     String? fcmToken,
     String? authToken,

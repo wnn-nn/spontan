@@ -22,7 +22,6 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
   final _formKey = GlobalKey<FormState>();
   final _submitErrorKey = GlobalKey();
 
-  // 1. Controllers Input Teks (Sesuai Spesifikasi PRD v1.1 Modul 1)
   final _judulController = TextEditingController();
   final _deskripsiController = TextEditingController();
   final _lokasiController = TextEditingController();
@@ -31,23 +30,19 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
   PickedUploadFile? _posterPhoto;
   bool _isPickingPoster = false;
 
-  // 2. State Input Pilihan & Tanggal
   String? _selectedCategory;
   final Set<String> _selectedTargetAudiences = {};
   DateTime? _startDate;
   DateTime? _endDate;
 
-  // 3. State Proses (Sesuai Spesifikasi Workflow Bagian H)
   bool _isLoadingReferenceData = true;
   String? _referenceDataError;
   bool _isSubmitting = false;
   String? _submitError;
 
-  // Daftar Baku dari Backend
   List<String> _categories = [];
   List<String> _targetAudiencesList = [];
 
-  // State Error Tambahan untuk Custom Picker (Audience & Tanggal)
   String? _audienceError;
   String? _dateError;
 
@@ -57,7 +52,6 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
     _loadReferenceData();
   }
 
-  // Wajib dibersihkan menggunakan dispose() saat layar tidak lagi digunakan (Bagian H)
   @override
   void dispose() {
     _judulController.dispose();
@@ -68,7 +62,6 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
     super.dispose();
   }
 
-  // Memuat daftar baku dari endpoint GET /api/reference-data
   Future<void> _loadReferenceData() async {
     setState(() {
       _isLoadingReferenceData = true;
@@ -92,7 +85,6 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
     }
   }
 
-  // DatePicker Tanggal Mulai (PRD v1.1 §3.1 B.5: tidak boleh sebelum hari ini)
   Future<void> _pickStartDate() async {
     final now = ProductCalendar.today();
     final today = DateTime(now.year, now.month, now.day);
@@ -120,7 +112,6 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
     if (picked != null && mounted) {
       setState(() {
         _startDate = picked;
-        // Jika tanggal selesai sebelumnya lebih awal dari tanggal mulai yang baru, sesuaikan
         if (_endDate != null && _endDate!.isBefore(picked)) {
           _endDate = picked;
         }
@@ -129,7 +120,6 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
     }
   }
 
-  // DatePicker Tanggal Selesai
   Future<void> _pickEndDate() async {
     final initial = _endDate ?? _startDate ?? ProductCalendar.today();
     final picked = await showDatePicker(
@@ -181,7 +171,6 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
       );
       return false;
     }
-    // Aturan: Tanggal selesai tidak boleh lebih awal daripada tanggal mulai. Tanggal yang sama diperbolehkan.
     if (_endDate!.isBefore(_startDate!)) {
       setState(
         () => _dateError =
@@ -194,7 +183,6 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
   }
 
   bool _validateAudiences() {
-    // Aturan: Minimal memilih satu; pilihan harus valid dan tidak boleh duplikat.
     if (_selectedTargetAudiences.isEmpty) {
       setState(() => _audienceError = 'Pilih minimal satu target audience.');
       return false;
@@ -203,21 +191,16 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
     return true;
   }
 
-  // Handler Submit "Buat Event"
   Future<void> _handleSubmit() async {
     if (_isSubmitting || _isPickingPoster) return;
-    // 1. Validasi Field menggunakan Form dan validator Flutter
     final isFormValid = _formKey.currentState!.validate();
     final isAudienceValid = _validateAudiences();
     final isDatesValid = _validateDates();
 
     if (!isFormValid || !isAudienceValid || !isDatesValid) {
-      // Jika input tidak valid, aplikasi menampilkan pesan yang sesuai,
-      // tetap berada pada form, dan mempertahankan input.
       return;
     }
 
-    // 2. Set State Submitting
     FocusScope.of(context).unfocus();
     setState(() {
       _isSubmitting = true;
@@ -232,7 +215,6 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
     final photoBytes = photo?.imageBytes;
 
     try {
-      // 3. Kirim request POST /api/events dengan access token & poster opsional
       final createdEvent = await ApiService.createEvent(
         judul: _judulController.text.trim(),
         deskripsi: _deskripsiController.text.trim(),
@@ -252,12 +234,9 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
 
       if (!mounted) return;
 
-      // 4. Sukses: Kembalikan objek Event melalui hasil navigasi
       Navigator.pop(context, createdEvent);
     } catch (e) {
       if (!mounted) return;
-      // Jika penyimpanan gagal, pengguna tetap berada di form dengan input dipertahankan
-      // dan pesan error ditampilkan.
       setState(() {
         _isSubmitting = false;
         _submitError = e is ApiFailure
@@ -309,7 +288,6 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
   }
 
   Widget _buildBody() {
-    // Pemuatan data referensi baku
     if (_isLoadingReferenceData) {
       return const Center(
         child: Column(
@@ -326,7 +304,6 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
       );
     }
 
-    // Gagal memuat data referensi
     if (_referenceDataError != null) {
       return Center(
         child: Padding(
@@ -376,7 +353,6 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
       );
     }
 
-    // Form Utama Pembuatan Event
     return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       child: Form(
@@ -384,7 +360,6 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Banner Error Penyimpanan (Jika submit gagal, input dipertahankan)
             if (_submitError != null) ...[
               Container(
                 key: _submitErrorKey,
@@ -435,13 +410,11 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
               const SizedBox(height: 16),
             ],
 
-            // KELOMPOK 1: INFORMASI EVENT
             _buildSectionCard(
               title: 'Informasi Event',
               subtitle: 'Identitas dan karakteristik dasar kegiatan',
               icon: Icons.info_outline_rounded,
               children: [
-                // Field 1: Judul Event (PRD v1.1 §3.1 B.1: min 5, max 100 karakter)
                 _buildLabel('1. Judul Event', isRequired: true),
                 TextFormField(
                   controller: _judulController,
@@ -450,12 +423,10 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                     hint: 'Contoh: Seminar Nasional AI & Masa Depan Karir',
                     prefixIcon: Icons.title_rounded,
                   ),
-                  // Aturan PRD v1.1 §3.1 B.1 + Deteksi Teks Acak/Gibberish
                   validator: TitleValidator.validate,
                 ),
                 const SizedBox(height: 16),
 
-                // Field 2: Deskripsi Event
                 _buildLabel('2. Deskripsi Event', isRequired: true),
                 TextFormField(
                   controller: _deskripsiController,
@@ -465,12 +436,10 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                     hint: 'Jelaskan tujuan kegiatan, latar belakang, dan manfaat bagi peserta...',
                     prefixIcon: Icons.description_outlined,
                   ),
-                  // Aturan PRD v1.1 Modul 1: min 20, max 3000, cegah spam/gibberish & placeholder
                   validator: DescriptionValidator.validate,
                 ),
                 const SizedBox(height: 16),
 
-                // Field 3: Kategori Event (Single Choice dari Daftar Baku)
                 _buildLabel('3. Kategori Event', isRequired: true),
                 DropdownButtonFormField<String>(
                   initialValue: _selectedCategory,
@@ -486,7 +455,6 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                       _selectedCategory = val;
                     });
                   },
-                  // Aturan: Wajib memilih satu kategori dari daftar baku backend
                   validator: (val) {
                     if (val == null || val.isEmpty) {
                       return 'Kategori wajib dipilih dari daftar baku';
@@ -496,7 +464,6 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                 ),
                 const SizedBox(height: 16),
 
-                // Field 4: Target Audience (Multi-Select dari Daftar Baku)
                 _buildLabel('4. Target Audience', isRequired: true),
                 const Text(
                   'Pilih sasaran peserta kegiatan (bisa lebih dari satu):',
@@ -562,13 +529,11 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
             ),
             const SizedBox(height: 20),
 
-            // KELOMPOK 2: PELAKSANAAN EVENT
             _buildSectionCard(
               title: 'Pelaksanaan Event',
               subtitle: 'Waktu, tempat, dan estimasi peserta',
               icon: Icons.calendar_month_rounded,
               children: [
-                // Field 5 & 6: Tanggal Mulai dan Selesai
                 Row(
                   children: [
                     Expanded(
@@ -695,7 +660,6 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                 ],
                 const SizedBox(height: 16),
 
-                // Field 7: Lokasi
                 _buildLabel('7. Lokasi', isRequired: true),
                 TextFormField(
                   controller: _lokasiController,
@@ -703,7 +667,6 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                     hint: 'Contoh: Gedung Auditorium Unand / Hybrid Zoom',
                     prefixIcon: Icons.location_on_rounded,
                   ),
-                  // Aturan: Wajib diisi dan tidak boleh hanya berisi spasi
                   validator: (val) {
                     if (val == null || val.trim().isEmpty) {
                       return 'Lokasi kegiatan wajib diisi dan tidak boleh hanya berisi spasi';
@@ -713,7 +676,6 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                 ),
                 const SizedBox(height: 16),
 
-                // Field 8: Estimasi Peserta (PRD v1.1 §3.1 B.4: integer positif >= 10)
                 _buildLabel('8. Estimasi Peserta', isRequired: true),
                 TextFormField(
                   controller: _pesertaController,
@@ -724,7 +686,6 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                     prefixIcon: Icons.groups_rounded,
                     suffixText: 'Orang',
                   ),
-                  // Aturan: Wajib diisi dengan bilangan bulat minimal 10 orang
                   validator: (val) {
                     if (val == null || val.trim().isEmpty) {
                       return 'Estimasi peserta wajib diisi';
@@ -740,7 +701,6 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
             ),
             const SizedBox(height: 20),
 
-            // KELOMPOK 3: MEDIA & POSTER EVENT (OPSIONAL SESUAI PRD §3.1 B.6)
             _buildSectionCard(
               title: 'Poster Event (Opsional)',
               subtitle: 'JPG, JPEG, atau PNG · maks. 5 MB',
@@ -798,7 +758,6 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
             ),
             const SizedBox(height: 28),
 
-            // Tombol "Buat Event" (Submit Button)
             SizedBox(
               height: 52,
               child: ElevatedButton(

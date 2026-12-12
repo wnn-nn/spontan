@@ -61,8 +61,6 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
     unawaited(_bootstrapSession());
   }
 
-  /// Menunggu verifikasi owner & persiapan repository secara serial sebelum
-  /// merender tab atau memicu refresh/navigasi notifikasi (Task P2.3 Langkah 1).
   Future<void> _bootstrapSession() async {
     final startEpoch = AuthStorage.sessionEpoch;
     await SessionData.prepareForNavigation();

@@ -1,4 +1,3 @@
-// Dedicated manual Android QA runtime. Never resets the development database.
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const bcrypt = require('bcryptjs');

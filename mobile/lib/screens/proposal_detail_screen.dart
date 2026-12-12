@@ -7,7 +7,6 @@ import '../models/proposal_model.dart';
 import '../repositories/proposal_repository.dart';
 import 'proposal_pdf_preview_screen.dart';
 
-/// Layar Detail Pelacakan Proposal dan Pembatalan Proposal (PRD v1.1 §1.6, §2.9, §3.2, FR-M3-03, FR-M3-04).
 class ProposalDetailScreen extends StatefulWidget {
   final ProposalModel proposal;
 
@@ -61,7 +60,6 @@ class _ProposalDetailScreenState extends State<ProposalDetailScreen> {
     }
   }
 
-  /// Menampilkan dialog form pembatalan proposal dengan inputan alasan pembatalan (FR-M3-03 & FR-M3-04).
   Future<void> _showCancelDialog() async {
     final result = await showDialog<String>(
       context: context,
@@ -166,35 +164,28 @@ class _ProposalDetailScreenState extends State<ProposalDetailScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 1. STATUS CARD UTAMA
               _buildStatusHeaderCard(status),
               const SizedBox(height: 16),
 
-              // 2. TIMELINE PROGRES PENGAJUAN
               _buildTimelineSection(status),
               const SizedBox(height: 16),
 
-              // 3. INFORMASI DETAIL PROPOSAL
               _buildProposalDetailCard(formattedDate),
               const SizedBox(height: 16),
 
-              // 4. FEEDBACK / CATATAN SPONSOR DARI API (PRD §2.9)
               if (_proposal.catatanSponsor != null && _proposal.catatanSponsor!.isNotEmpty) ...[
                 _buildSponsorFeedbackCard(isAccepted, isRejected),
                 const SizedBox(height: 16),
               ],
 
-              // 5. ALASAN PEMBATALAN OLEH MAHASISWA (Jika Cancelled, FR-M3-03)
               if (isCancelled && _proposal.alasanPembatalan != null) ...[
                 _buildCancellationReasonCard(),
                 const SizedBox(height: 16),
               ],
 
-              // 6. DOKUMEN PROPOSAL PDF
               _buildDocumentAttachmentTile(),
               const SizedBox(height: 24),
 
-              // 7. TOMBOL BATALKAN PROPOSAL (HANYA MUNCUL SAAT PENDING, FR-M3-03 & FR-M3-04)
               if (isPending) ...[
                 _buildCancelButton(),
                 const SizedBox(height: 20),
@@ -318,8 +309,8 @@ class _ProposalDetailScreenState extends State<ProposalDetailScreen> {
   }
 
   Widget _buildTimelineSection(String status) {
-    final bool step1Done = true; // Selalu dibuat
-    final bool step2Active = status != AppConstants.statusProposalDraft; // Sudah dikirim
+    final bool step1Done = true;
+    final bool step2Active = status != AppConstants.statusProposalDraft;
     final bool step3Done = status == AppConstants.statusProposalAccepted ||
         status == AppConstants.statusProposalRejected ||
         status == AppConstants.statusProposalCancelled;

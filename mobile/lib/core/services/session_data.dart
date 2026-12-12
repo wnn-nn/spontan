@@ -10,21 +10,10 @@ import 'event_cache_scope.dart';
 
 typedef SessionSignOutCallback = FutureOr<void> Function();
 
-/// Mengoordinasikan siklus hidup sesi, isolasi cache antar akun, dan logout
-/// secara serial (antrean tunggal) agar tidak terjadi balapan state (Task P2.3).
-///
-/// Catatan Kontrak Logout:
-/// [signOut] mengakhiri sesi secara penuh di perangkat (menghapus token terenkripsi
-/// Android Keystore / SharedPreferences, profil aktif, cache SQLite/SharedPreferences
-/// lintas modul, antrean navigasi notifikasi, serta mengeksekusi callback pembersihan).
-/// Pencabutan JWT stateless di sisi server sebelum `exp` belum diaktifkan kecuali
-/// ditetapkan pada keputusan kontrak tim.
 class SessionData {
   static Future<void>? _serialQueue;
   static final List<SessionSignOutCallback> _signOutCallbacks = [];
 
-  /// Mendaftarkan callback pembersihan tambahan saat logout/ganti akun
-  /// (dipakai Fase 4 untuk membatalkan pengingat H-7 & menahan tap akun lama).
   static void registerSignOutCallback(SessionSignOutCallback callback) {
     if (!_signOutCallbacks.contains(callback)) {
       _signOutCallbacks.add(callback);
@@ -48,8 +37,6 @@ class SessionData {
         completer.completeError(e, st);
       }
     });
-    // Release an idle tail before resolving the caller. A completed Future can
-    // otherwise retain a finished widget/isolate Zone across session starts.
     _serialQueue = queued;
     return completer.future;
   }
@@ -74,8 +61,6 @@ class SessionData {
     }
   }
 
-  /// Menyiapkan state seluruh repository secara serial SEBELUM shell navigasi
-  /// atau callback notifikasi menampilkan data akun.
   static Future<void> prepareForNavigation() {
     return _enqueue(() async {
       await AuthStorage.getToken();
@@ -112,7 +97,6 @@ class SessionData {
           NotificationRepository.instance.clearLocalStorage(),
         ]);
       } else if (currentUserId != null) {
-        // Pastikan proposal seed demo bawaan tidak bocor sebagai angka dummy akun nyata
         ProposalRepository.instance.clearUnownedDemoProposals();
       }
 
@@ -126,7 +110,6 @@ class SessionData {
     });
   }
 
-  /// Mengakhiri sesi pengguna aktif di perangkat melalui satu jalur serial yang ditunggu.
   static Future<void> signOut() {
     final previousAuthToken = AuthStorage.cachedToken;
     AuthStorage.invalidateSession();

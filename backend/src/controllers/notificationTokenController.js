@@ -12,9 +12,6 @@ function validateFcmToken(raw) {
   return token;
 }
 
-// POST /api/notifications/device-token
-// Menyimpan token perangkat FCM untuk akun aktif; jika token sama sebelumnya
-// terikat pada akun lain di perangkat yang sama, kepemilikan dialihkan ke akun aktif.
 const registerDeviceToken = async (req, res) => {
   try {
     const userId = req.user.id_user;
@@ -55,8 +52,6 @@ const registerDeviceToken = async (req, res) => {
   }
 };
 
-// DELETE /api/notifications/device-token
-// Mencabut token perangkat saat logout agar akun lama tidak lagi menerima push.
 const unregisterDeviceToken = async (req, res) => {
   try {
     const userId = req.user.id_user;
@@ -87,8 +82,6 @@ const unregisterDeviceToken = async (req, res) => {
   }
 };
 
-// GET /api/notifications/push-status
-// Mengembalikan status kesiapan FCM & jumlah perangkat aktif milik akun pemanggil (tanpa token/rahasia).
 const getPushStatus = async (req, res) => {
   try {
     const userId = req.user.id_user;

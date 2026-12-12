@@ -2,10 +2,6 @@ const mysql = require('mysql2/promise');
 require('dotenv').config();
 const { databaseOptions } = require('../config/databaseOptions');
 
-/**
- * Migrasi aditif & idempoten untuk penyimpanan device token FCM (`user_device_tokens`).
- * Tidak mengubah tabel/FK milik Modul 1, Modul 2, maupun Modul 3.
- */
 async function migrateNotificationsFcm(externalDb) {
   const dbName = process.env.DB_NAME || 'spontan_db';
   if (!/^[a-zA-Z0-9_-]+$/.test(dbName)) {

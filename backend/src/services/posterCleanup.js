@@ -4,8 +4,6 @@ const path = require('node:path');
 const pool = require('../config/database');
 const { posterDirectory } = require('../middleware/eventPosterUpload');
 
-// Only files within this namespace are managed. External URLs and traversal
-// strings are never passed to the filesystem.
 function isManagedPoster(reference) {
   return typeof reference === 'string' && /^event-posters\/[a-zA-Z0-9_-]+\.(png|jpe?g)$/.test(reference);
 }
@@ -29,7 +27,6 @@ async function enqueuePoster(db, reference, delaySeconds = 0) {
 
 async function stagePoster(file) {
   const reference = 'event-posters/' + randomUUID() + file.extension;
-  // Persist recovery BEFORE writing. A crash at any later point leaves a job.
   await enqueuePoster(pool, reference, 3600);
   try {
     await mkdir(posterDirectory, { recursive: true });
@@ -58,7 +55,6 @@ async function drainPosterCleanup() {
     for (const { reference } of jobs) {
       try {
         if (!isManagedPoster(reference)) throw new Error('INVALID_MANAGED_REFERENCE');
-        // A fresh connection sees the result even after an uncertain COMMIT.
         const [rows] = await pool.query('SELECT poster_event FROM events WHERE poster_event IS NOT NULL');
         const referenced = rows.some((row) => row.poster_event === reference ||
           managedUrlPath(row.poster_event).toLowerCase() === ('/api/' + reference).toLowerCase());

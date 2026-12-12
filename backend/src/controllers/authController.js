@@ -13,11 +13,6 @@ const NIM_REGEX = /^\d{10}$/;
 
 let userColumnsEnsuredPromise = null;
 
-/**
- * Memastikan kolom identitas opsional/akademik (`nim`, `program_studi`, `foto_profil`)
- * tersedia secara non-destruktif agar akun baru menyimpan metadata lengkap dan akun lama
- * tetap terbaca dengan nilai `null` (tanpa data palsu).
- */
 async function ensureUserIdentityColumns(db = pool) {
   if (userColumnsEnsuredPromise) return userColumnsEnsuredPromise;
   userColumnsEnsuredPromise = (async () => {
@@ -55,9 +50,6 @@ function normalizeOptionalString(val) {
   return trimmed.length === 0 ? null : trimmed;
 }
 
-/**
- * Membentuk payload publik pengguna tanpa `password_hash` atau field internal.
- */
 function toPublicUser(row) {
   return {
     id_user: Number(row.id_user),
@@ -69,9 +61,6 @@ function toPublicUser(row) {
   };
 }
 
-/**
- * Validasi murni input registrasi (selaras dengan Form Flutter & PRD v1.1 §3.1.A).
- */
 function validateRegistrationInput(body = {}) {
   const { nama, email, password } = body;
   const rawConfirm =
@@ -150,7 +139,6 @@ function validateRegistrationInput(body = {}) {
   };
 }
 
-// Register Pengguna Baru
 async function register(req, res) {
   try {
     const check = validateRegistrationInput(req.body || {});
@@ -162,7 +150,6 @@ async function register(req, res) {
 
     await ensureUserIdentityColumns();
 
-    // Hash password — hanya hash yang disimpan di DB
     const passwordHash = await bcrypt.hash(password, 10);
 
     const [result] = await pool.query(
@@ -214,7 +201,6 @@ async function register(req, res) {
   }
 }
 
-// Login Pengguna
 async function login(req, res) {
   try {
     const { email, password } = req.body || {};
@@ -269,7 +255,6 @@ async function login(req, res) {
   }
 }
 
-// Get Profile Saat Ini
 async function getMe(req, res) {
   try {
     await ensureUserIdentityColumns();

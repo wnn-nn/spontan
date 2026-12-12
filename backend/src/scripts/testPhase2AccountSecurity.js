@@ -1,16 +1,3 @@
-/**
- * Suite Verifikasi Otomatis Phase 2 — Akun, Keamanan, dan Profil (Uji T2.1, T2.2, T2.3)
- *
- * Mode Bukti: EXPRESS NYATA + PROSES RUNTIME TERISOLASI + MYSQL 8.4.3 (`spontan_db_test`).
- *  - T2.1: Penutupan `/api/debug/db` pada runtime biasa, diagnostik dev wajib JWT & tanpa bocor lintas akun,
- *          fail-fast konfigurasi release saat `JWT_SECRET` hilang/default, pembatasan percobaan login (429),
- *          penolakan HTTP nonlokal (403) vs HTTPS (`X-Forwarded-Proto: https`), serta ketiadaan kebocoran
- *          token/email pada error body & log server.
- *  - T2.2: Validasi registrasi lengkap (trim, nama 3..100, NIM 10 digit unik, prodi 3..100, confirm_password,
- *          email unik case-insensitive), hash bcrypt hanya di DB, payload publik bersih, & kompatibilitas
- *          akun legacy (`nim=null`, `program_studi=null`) tanpa data palsu.
- *  - T2.3: Verifikasi JWT ber-TTL singkat (`1s`) diterima saat aktif dan ditolak `401` setelah kedaluwarsa.
- */
 const { spawn, spawnSync } = require('node:child_process');
 const path = require('node:path');
 const mysql = require('mysql2/promise');
@@ -98,16 +85,12 @@ async function main() {
     }
   }
 
-  // Reset dataset uji awal
   const resetInfo = await resetModul1TestDataset({
     dbName: TEST_DB,
     mediaRootDir: MEDIA_ROOT,
     silent: true,
   });
 
-  // ---------------------------------------------------------------------------
-  // T2.1a — Konfigurasi Release Fail-Fast tanpa membocorkan nilai secret
-  // ---------------------------------------------------------------------------
   const missingSecretRun = spawnSync(process.execPath, [SERVER_ENTRY], {
     cwd: BACKEND_CWD,
     env: {
@@ -173,9 +156,6 @@ async function main() {
     `exit=${diagInReleaseRun.status}`
   );
 
-  // ---------------------------------------------------------------------------
-  // Server Normal Runtime (T2.1 + T2.2)
-  // ---------------------------------------------------------------------------
   const normalSrv = spawnServer({
     NODE_ENV: 'development',
     ENABLE_DEV_DIAGNOSTICS: 'false',
@@ -191,7 +171,6 @@ async function main() {
   try {
     await waitForHealth(normalUrl);
 
-    // T2.1b — Route /api/debug/db tertutup rapat di runtime normal (tanpa maupun dengan JWT)
     const debugAnon = await fetch(`${normalUrl}/api/debug/db`);
     record(
       '[T2.1 Debug Closure] GET /api/debug/db tanpa token mengembalikan 404 pada runtime biasa',
@@ -219,7 +198,6 @@ async function main() {
       `status=${debugWithJwt.status}`
     );
 
-    // T2.1c — Penegakan HTTPS untuk host nonlokal
     const nonLocalHttp = await fetch(`${normalUrl}/api/health`, {
       headers: { 'X-Forwarded-Host': 'api.spontan-cloud.id' },
     });
@@ -235,7 +213,6 @@ async function main() {
       `http=${nonLocalHttp.status}, https=${nonLocalHttps.status}`
     );
 
-    // T2.1d — Pembatasan percobaan login (Rate Limit) & penggunaan normal tetap lancar
     const targetRateEmail = 'ratelimit.target@student.unand.ac.id';
     const statuses = [];
     for (let i = 0; i < 4; i++) {
@@ -255,7 +232,6 @@ async function main() {
       `statuses=${JSON.stringify(statuses)}`
     );
 
-    // T-NEW-03 — Spoofing header X-Forwarded-For tidak dapat melewati rate limiter tanpa trust proxy
     const spoofEmail = 'spoof.ratelimit@student.unand.ac.id';
     const spoofStatuses = [];
     for (let i = 0; i < 4; i++) {
@@ -278,7 +254,6 @@ async function main() {
       `spoofStatuses=${JSON.stringify(spoofStatuses)}`
     );
 
-    // Akun normal lain tetap bisa login tanpa terganggu rate-limit email berbeda
     const loginB = await fetch(`${normalUrl}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -297,9 +272,6 @@ async function main() {
       JSON.stringify(loginBBody.user)
     );
 
-    // -------------------------------------------------------------------------
-    // T2.2 — Kontrak Registrasi Baru, NIM/Prodi, Confirm Password, Duplikat & Hash
-    // -------------------------------------------------------------------------
     const badConfirm = await fetch(`${normalUrl}/api/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -375,7 +347,6 @@ async function main() {
       JSON.stringify(regOkBody.user)
     );
 
-    // Duplikat email case-insensitive & duplikat NIM
     const dupEmail = await fetch(`${normalUrl}/api/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -404,7 +375,6 @@ async function main() {
       `dupEmail=${dupEmail.status}, dupNim=${dupNim.status}`
     );
 
-    // Verifikasi GET /api/auth/me untuk akun lengkap (Akun A) vs akun legacy (Akun B)
     const meA = await (
       await fetch(`${normalUrl}/api/auth/me`, {
         headers: { Authorization: `Bearer ${tokenA}` },
@@ -424,7 +394,6 @@ async function main() {
       `meA=${JSON.stringify(meA.user)}, meB=${JSON.stringify(meB.user)}`
     );
 
-    // Verifikasi log server tidak mengandung JWT, password, atau email pengguna mana pun
     const capturedLogs = normalSrv.getLogs();
     const leakedSensitive =
       capturedLogs.includes(tokenA) ||
@@ -441,9 +410,6 @@ async function main() {
     await normalSrv.stop();
   }
 
-  // ---------------------------------------------------------------------------
-  // T2.1e — Mode Diagnostik Development Terbatas (Wajib JWT & Tanpa Data Lintas Akun)
-  // ---------------------------------------------------------------------------
   const diagSrv = spawnServer({
     NODE_ENV: 'development',
     ENABLE_DEV_DIAGNOSTICS: 'true',
@@ -482,9 +448,6 @@ async function main() {
     await diagSrv.stop();
   }
 
-  // ---------------------------------------------------------------------------
-  // T2.3 — Verifikasi JWT TTL Singkat (1 detik -> Kedaluwarsa 401)
-  // ---------------------------------------------------------------------------
   const ttlSrv = spawnServer({
     NODE_ENV: 'development',
     PORT: String(PORT_SHORT_TTL),

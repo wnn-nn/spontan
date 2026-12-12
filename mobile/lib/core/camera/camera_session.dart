@@ -2,7 +2,6 @@ import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 
-/// A single camera opening. A stopped session is never reused.
 abstract class CameraSession {
   Future<void> start();
   Widget buildPreview();

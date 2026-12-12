@@ -1,5 +1,3 @@
-/// Shared in-session visibility snapshot. Reset by SessionData on account changes.
-/// Histories are reconciled through their own authoritative proposal endpoint.
 class EventCacheScope {
   EventCacheScope._();
   static int revision = 0;

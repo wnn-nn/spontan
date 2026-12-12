@@ -6,21 +6,16 @@ import 'package:shared_preferences/shared_preferences.dart';
 class ApiConstants {
   static const String _keyBaseUrl = 'spontan_custom_base_url';
 
-  // URL API produksi/staging yang disuntikkan saat build:
-  // flutter build apk --release --dart-define=SPONTAN_API_BASE_URL=https://api.example.com/api
   static const String configuredBaseUrl = String.fromEnvironment(
     'SPONTAN_API_BASE_URL',
   );
 
-  // IP Wi-Fi Komputer saat ini (khusus development/debug)
   static const String defaultLocalIp = '10.44.51.182';
 
-  // Base URL aktif yang digunakan seluruh request API
   static String _activeBaseUrl = 'http://127.0.0.1:5000/api';
 
   static String get baseUrl => _activeBaseUrl;
 
-  // Daftar opsi URL backend yang bisa dipilih (menyesuaikan mode release vs debug)
   static List<Map<String, String>> get candidatePresets => presetsFor();
 
   static List<Map<String, String>> presetsFor({
@@ -65,7 +60,6 @@ class ApiConstants {
     return presets;
   }
 
-  // Inisialisasi awal saat aplikasi dibuka
   static bool isLocalUrl(String candidateUrl) {
     try {
       final host = Uri.parse(candidateUrl.trim()).host.toLowerCase();
@@ -90,7 +84,6 @@ class ApiConstants {
     return false;
   }
 
-  /// Memeriksa apakah host diizinkan memakai HTTP tanpa TLS sesuai kontrak lingkungan (Task P2.1).
   static bool isAllowedCleartextHost(String host, {bool isRelease = kReleaseMode}) {
     final clean = host.trim().toLowerCase().replaceAll(RegExp(r'^\[|\]$'), '');
     if (clean.isEmpty) return false;
@@ -106,8 +99,6 @@ class ApiConstants {
     return false;
   }
 
-  /// Memvalidasi dan menormalkan Base URL backend.
-  /// Target nonlokal WAJIB menggunakan protokol HTTPS.
   static String validateBaseUrl(String candidateUrl, {bool isRelease = kReleaseMode}) {
     final cleanUrl = candidateUrl.trim().replaceAll(RegExp(r'/+$'), '');
     final uri = Uri.tryParse(cleanUrl);
@@ -150,13 +141,11 @@ class ApiConstants {
       return;
     }
 
-    // Default untuk Web / Desktop Windows pada mode development
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
       _activeBaseUrl = 'http://127.0.0.1:5000/api';
       return;
     }
 
-    // Untuk Android debug, cari preset lokal yang merespons /health tercepat
     for (final preset in presetsFor(
       isRelease: false,
       configuredUrl: configuredUrl,
@@ -169,11 +158,9 @@ class ApiConstants {
       }
     }
 
-    // Jika belum ada yang merespons, default ke 127.0.0.1 (USB)
     _activeBaseUrl = 'http://127.0.0.1:5000/api';
   }
 
-  // Fungsi tes endpoint /api/health
   static Future<bool> checkHealth(String candidateBaseUrl, {int timeoutMs = 5000}) async {
     try {
       final cleanUrl = validateBaseUrl(candidateBaseUrl);
@@ -185,7 +172,6 @@ class ApiConstants {
     }
   }
 
-  // Mengubah dan menyimpan base URL aktif
   static Future<void> setBaseUrl(String newUrl, {bool isRelease = kReleaseMode}) async {
     final validated = validateBaseUrl(newUrl, isRelease: isRelease);
     _activeBaseUrl = validated;
@@ -193,14 +179,12 @@ class ApiConstants {
     await prefs.setString(_keyBaseUrl, _activeBaseUrl);
   }
 
-  // Reset ke deteksi otomatis
   static Future<void> resetToDefault() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_keyBaseUrl);
     await init();
   }
 
-  // Endpoints API
   static String get register => '$baseUrl/auth/register';
   static String get login => '$baseUrl/auth/login';
   static String get me => '$baseUrl/auth/me';

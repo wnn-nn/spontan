@@ -114,29 +114,24 @@ class _HomeScreenState extends State<HomeScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // 1. TOP BAR (Logo Squircle di kiri, Avatar Biru di kanan)
                 _buildTopBar(),
                 const SizedBox(height: 22),
 
-                // 2. GREETING (Halo, Dhyva / Kelola sponsorship eventmu hari ini.)
                 _buildGreeting(userName),
                 const SizedBox(height: 20),
 
-                // 3. PROPOSAL AKTIF CARD (Reaktif ke ProposalRepository akun aktif, tanpa angka dummy)
                 ListenableBuilder(
                   listenable: ProposalRepository.instance,
                   builder: (context, _) => _buildProposalAktifCard(),
                 ),
                 const SizedBox(height: 26),
 
-                // 4. EVENT SAYA (Header + "Lihat semua" + Kartu Horizontal)
                 ListenableBuilder(
                   listenable: widget.events,
                   builder: (context, _) => _buildEventSayaSection(),
                 ),
                 const SizedBox(height: 26),
 
-                // 5. REKOMENDASI SPONSOR (Reaktif ke EventStore + MatchingCalculator, tanpa skor dummy)
                 ListenableBuilder(
                   listenable: widget.events,
                   builder: (context, _) => _buildRekomendasiSponsorSection(),
@@ -150,12 +145,10 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // 1. Top Bar
   Widget _buildTopBar() {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        // Logo Squircle
         Container(
           width: 46,
           height: 46,
@@ -178,7 +171,6 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
 
-        // Avatar Bulat Biru di kanan
         InkWell(
           onTap: () => widget.onNavigateToTab?.call(4),
           borderRadius: BorderRadius.circular(22),
@@ -200,7 +192,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // 2. Greeting
   Widget _buildGreeting(String userName) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -227,7 +218,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // 3. Proposal Aktif Card (Reaktif ke ProposalRepository — Task P2.4)
   Widget _buildProposalAktifCard() {
     final repo = ProposalRepository.instance;
     final items = repo.currentItems;
@@ -408,7 +398,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // 4. Event Saya
   Widget _buildEventSayaSection() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -443,7 +432,6 @@ class _HomeScreenState extends State<HomeScreen> {
 
         EventListFeedback(events: widget.events),
 
-        // Horizontal Event Cards
         SizedBox(
           height: 184,
           child: ListView(
@@ -456,7 +444,6 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: _buildEventCard(event),
                 ),
 
-              // Tombol Tambah Event
               InkWell(
                 onTap: _navigateToCreateEvent,
                 borderRadius: BorderRadius.circular(20),
@@ -543,7 +530,6 @@ class _HomeScreenState extends State<HomeScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            // Ikon Squircle
             Container(
               width: 38,
               height: 38,
@@ -555,7 +541,6 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             const SizedBox(height: 10),
 
-            // Judul Event
             Text(
               title,
               maxLines: 1,
@@ -568,7 +553,6 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             const SizedBox(height: 2),
 
-            // Tanggal
             Text(
               dateRange,
               maxLines: 1,
@@ -581,7 +565,6 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             const SizedBox(height: 10),
 
-            // Baris Bawah: [● Status]  Jumlah Peserta
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -653,7 +636,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // 5. Rekomendasi Sponsor (Berbasis MatchingCalculator & katalog aktual tanpa skor dummy)
   Widget _buildRekomendasiSponsorSection() {
     final filters = ['Semua', 'Dana', 'Barang', 'Media Partner'];
     final referenceEvent = _selectReferenceEvent();
@@ -732,7 +714,6 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         const SizedBox(height: 12),
 
-        // Filter Pills: Semua (Biru), Dana, Barang, Media Partner (Putih ber-border)
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           physics: const BouncingScrollPhysics(),

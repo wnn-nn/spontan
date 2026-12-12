@@ -8,10 +8,6 @@ import 'package:sqflite/sqflite.dart';
 import '../../models/kebutuhan_model.dart';
 import '../../models/proposal_model.dart';
 
-/// Penyimpanan lokal berbasis SQLite (`sqflite`) untuk data offline SPONTAN.
-///
-/// Aktif pada platform mobile/macOS yang didukung oleh `sqflite`, sementara
-/// Web/Windows/unit-test tetap dapat memakai fallback `SharedPreferences`.
 class LocalDatabase {
   LocalDatabase._internal();
 
@@ -148,8 +144,6 @@ class LocalDatabase {
     ''');
   }
 
-  // ── Session Meta ────────────────────────────────────────────────────────────
-
   Future<String?> getOwnerUserId() async {
     final db = _db;
     if (db == null) return null;
@@ -182,8 +176,6 @@ class LocalDatabase {
       whereArgs: [metaOwnerUserId],
     );
   }
-
-  // ── Kebutuhan ───────────────────────────────────────────────────────────────
 
   Future<List<KebutuhanModel>> loadKebutuhan() async {
     final db = _db;
@@ -235,8 +227,6 @@ class LocalDatabase {
     });
   }
 
-  // ── Proposals ───────────────────────────────────────────────────────────────
-
   Future<List<ProposalModel>> loadProposals() async {
     final db = _db;
     if (db == null) return [];
@@ -264,8 +254,6 @@ class LocalDatabase {
     if (db == null) return;
     await db.delete(tableProposals);
   }
-
-  // ── Notifications ───────────────────────────────────────────────────────────
 
   Future<List<Map<String, dynamic>>> loadNotifications() async {
     final db = _db;

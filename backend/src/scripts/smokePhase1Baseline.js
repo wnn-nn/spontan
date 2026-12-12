@@ -1,13 +1,3 @@
-/**
- * Smoke & Contract Verification Phase 1 (Uji T1.1 & T1.3 — Integrasi Nyata)
- *
- * Mode Bukti: API EXPRESS NYATA + MYSQL 8.4.3 TERISOLASI (`spontan_db_test`) + MEDIA TERISOLASI.
- *  - TIDAK memodifikasi `spontan_db` (hanya melakukan pemeriksaan baca-saja `SHOW TABLES`
- *    untuk memastikan database dev bersama tidak tersentuh).
- *  - Menjalankan `src/server.js` pada port uji terisolasi (default `5059`) dengan
- *    `DB_NAME=spontan_db_test` dan folder media `filepunyague/test_media/`.
- *  - Pada akhir pengujian, server uji dihentikan dan `spontan_db_test` di-reset kembali.
- */
 const { spawn } = require('node:child_process');
 const net = require('node:net');
 const path = require('node:path');
@@ -37,7 +27,6 @@ async function waitForHealth(baseUrl, timeoutMs = 8000, child) {
       const res = await fetch(`${baseUrl}/api/health`);
       if (res.status === 200) return await res.json();
     } catch (_) {
-      // tunggu server siap
     }
     await new Promise((r) => setTimeout(r, 150));
   }
@@ -96,7 +85,6 @@ async function main() {
     }
   }
 
-  // 1. Snapshot baca-saja database dev utama sebelum tes (untuk bukti tidak tersentuh)
   const devBefore = await inspectDbCounts(devDbName);
   const expectedTables = [
     'event_poster_cleanup',
@@ -112,7 +100,6 @@ async function main() {
     JSON.stringify(devBefore)
   );
 
-  // 2. Reset database uji terisolasi spontan_db_test
   const resetInfo = await resetModul1TestDataset({
     dbName: TEST_DB,
     mediaRootDir: MEDIA_ROOT,
@@ -130,7 +117,6 @@ async function main() {
     JSON.stringify(testSchema)
   );
 
-  // 3. Jalankan server Express nyata dengan env terisolasi
   const serverPath = path.join(__dirname, '../server.js');
   const child = spawn(process.execPath, [serverPath], {
     cwd: path.join(__dirname, '../..'),
@@ -149,7 +135,6 @@ async function main() {
   const baseUrl = `http://127.0.0.1:${TEST_PORT}`;
 
   try {
-    // 4. Health & Reference Data
     const health = await waitForHealth(baseUrl, 8000, child);
     record(
       '[Health API] GET /api/health mengembalikan status ok (200)',
@@ -168,7 +153,6 @@ async function main() {
       JSON.stringify(refBody)
     );
 
-    // 5. Login Akun A & Akun B, GET /api/auth/me, penolakan token invalid (401), & duplikasi email (409)
     const loginARes = await fetch(`${baseUrl}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -235,7 +219,6 @@ async function main() {
       `Status aktual: ${dupRegRes.status}`
     );
 
-    // 6. Unggah Event baru dengan poster PNG sintetis via multipart/form-data + verifikasi akses statis
     const validPayload = createValidEventPayload(clock, { poster_event: '' });
     const form = new FormData();
     form.append('judul', validPayload.judul);
@@ -274,7 +257,6 @@ async function main() {
       );
     }
 
-    // Penolakan gambar rusak (400) & > 5 MB (413) pada route nyata
     const badImgForm = new FormData();
     badImgForm.append('judul', validPayload.judul);
     badImgForm.append('deskripsi', validPayload.deskripsi);
@@ -317,7 +299,6 @@ async function main() {
       `Status: ${hugeImgRes.status}`
     );
 
-    // 7. Isolasi Kepemilikan Lintas Akun (Akun A mengakses Event 201 milik Akun B -> 404)
     const crossGet = await fetch(`${baseUrl}/api/events/201`, {
       headers: { Authorization: `Bearer ${tokenA}` },
     });
@@ -339,7 +320,6 @@ async function main() {
       `GET=${crossGet.status}, PUT=${crossPut.status}, DELETE=${crossDel.status}`
     );
 
-    // 8. Edit Metadata Event Historis (Event 104 memiliki tanggal lampau & proposal rejected -> 200)
     const histPut = await fetch(`${baseUrl}/api/events/104`, {
       method: 'PUT',
       headers: {
@@ -358,7 +338,6 @@ async function main() {
       JSON.stringify(histBody)
     );
 
-    // 9. Guard Proposal Sinkron Modul 2 Dhyva (pending vs accepted vs tanpa proposal)
     const editAccepted = await fetch(`${baseUrl}/api/events/103`, {
       method: 'PUT',
       headers: {
@@ -410,7 +389,6 @@ async function main() {
       child.once('exit', resolve);
       setTimeout(resolve, 1000);
     });
-    // Kembalikan dataset uji ke state awal yang bersih untuk pemakaian berikutnya
     await resetModul1TestDataset({
       dbName: TEST_DB,
       mediaRootDir: MEDIA_ROOT,
@@ -419,7 +397,6 @@ async function main() {
     });
   }
 
-  // 10. Verifikasi database dev utama sama sekali tidak berubah
   const devAfter = await inspectDbCounts(devDbName);
   record(
     `[Dev DB Integrity] Jumlah baris pada \`${devDbName}\` tidak berubah sedikit pun selama smoke test`,

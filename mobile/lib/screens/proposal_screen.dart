@@ -10,7 +10,6 @@ import '../repositories/proposal_repository.dart';
 import 'event_detail_screen.dart';
 import 'proposal_detail_screen.dart';
 
-/// Layar Pelacakan Status Proposal (PRD v1.1 §1.6, §2.9, FR-M3-02, FR-M3-03, FR-M3-04).
 class ProposalScreen extends StatefulWidget {
   final VoidCallback? onOpenProfile;
 
@@ -29,7 +28,6 @@ class _ProposalScreenState extends State<ProposalScreen> {
   bool _isLoading = true;
   String _selectedStatus = 'Semua';
 
-  // Urutan tab sesuai tampilan Figma: Semua, Draft, Pending, Accepted, Rejected, Cancelled
   final List<String> _tabLabels = [
     'Semua',
     AppConstants.statusProposalDraft,
@@ -188,15 +186,12 @@ class _ProposalScreenState extends State<ProposalScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // 1. TOP BAR (Logo Squircle Spontan di kiri, Avatar Profil di kanan)
                       _buildTopBar(),
                       const SizedBox(height: 18),
 
-                      // 2. STATUS FILTER PILLS: [Semua (6)]  [Draft]  [Pending] ...
                       _buildStatusFilterPills(),
                       const SizedBox(height: 18),
 
-                      // 3. DAFTAR KARTU PROPOSAL
                       if (_isLoading)
                         const Padding(
                           padding: EdgeInsets.symmetric(vertical: 40),
@@ -212,7 +207,6 @@ class _ProposalScreenState extends State<ProposalScreen> {
               ),
             ),
 
-            // 4. TOMBOL BESAR BIRU DI BAWAH: "Ajukan Proposal" (Identik dengan tombol "Buat Event")
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
               child: SizedBox(
@@ -246,14 +240,12 @@ class _ProposalScreenState extends State<ProposalScreen> {
     );
   }
 
-  // 1. Top Bar (Identik dengan Top Bar di event_list_screen & home_screen)
   Widget _buildTopBar() {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Row(
           children: [
-            // Logo Squircle Spontan
             Container(
               width: 44,
               height: 44,
@@ -288,7 +280,6 @@ class _ProposalScreenState extends State<ProposalScreen> {
           ],
         ),
 
-        // Avatar Bulat Biru di kanan
         InkWell(
           onTap: widget.onOpenProfile,
           borderRadius: BorderRadius.circular(22),
@@ -310,7 +301,6 @@ class _ProposalScreenState extends State<ProposalScreen> {
     );
   }
 
-  // 2. Status Filter Pills (Capsule pill biru saat aktif, teks bersih saat tidak aktif)
   Widget _buildStatusFilterPills() {
     final countSemua = _getCountByStatus('Semua');
 
@@ -353,7 +343,6 @@ class _ProposalScreenState extends State<ProposalScreen> {
     );
   }
 
-  // 3. Daftar Kartu Proposal
   Widget _buildProposalCardsList() {
     final items = _filterByStatus(_selectedStatus);
 
@@ -395,7 +384,6 @@ class _ProposalScreenState extends State<ProposalScreen> {
       children: items.map((item) {
         final status = item.status;
 
-        // Visual Icon, Background, and Badges according to status and Figma
         IconData leadingIcon;
         Color leadingBgColor;
         Color leadingIconColor;
@@ -470,7 +458,6 @@ class _ProposalScreenState extends State<ProposalScreen> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Squircle Icon di kiri
                 Container(
                   width: 48,
                   height: 48,
@@ -486,7 +473,6 @@ class _ProposalScreenState extends State<ProposalScreen> {
                 ),
                 const SizedBox(width: 14),
 
-                // Kolom Tengah: Sponsor Name, Event Name, Tanggal
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -532,7 +518,6 @@ class _ProposalScreenState extends State<ProposalScreen> {
                 ),
                 const SizedBox(width: 8),
 
-                // Badge Status di kanan atas: • Status
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(

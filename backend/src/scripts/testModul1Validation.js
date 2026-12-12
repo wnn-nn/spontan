@@ -1,18 +1,3 @@
-/**
- * Script Pengujian Kepatuhan & Kontrak Validasi Modul 1 (Phase 1 — Task P1.3 / Uji T1.3)
- *
- * Mode: HANDLER & MIDDLEWARE VALIDATION HARNESS (Tanpa koneksi MySQL / tanpa tulis disk).
- * Menguji langsung fungsi produksi:
- *  - eventController.normalizeInput (create & update/historis) + eventController.eventId
- *  - authController.register & authController.login (validasi input sebelum query DB)
- *  - eventPosterUpload (magic-bytes PNG/JPG, batas 5 MB, konflik file+URL)
- *  - proposalDocumentUpload (sinkronisasi PDF %PDF- dengan Modul 2 Dhyva)
- *
- * Argumen CLI:
- *  --clock=YYYY-MM-DD             Menentukan tanggal kalender referensi (default: 2026-12-09)
- *  --skip-multi-clock             Hanya jalankan pada satu clock utama
- *  --simulate-single-failure      Simulasikan tepat 1 kegagalan untuk memverifikasi exit code 1
- */
 const http = require('node:http');
 const express = require('express');
 
@@ -99,14 +84,10 @@ async function invokeAuthHandler(handler, body) {
   return { status: capturedStatus, body: capturedJson };
 }
 
-/**
- * Menjalankan seluruh kasus mutasi satu field pada satu clock uji.
- */
 function runEventValidationSuiteForClock(clock, record, { verbose = true } = {}) {
   const base = createValidEventPayload(clock);
   const tag = `[Clock ${clock.today}]`;
 
-  // 0. Baseline fixture valid penuh (dengan poster URL)
   const resBase = invokeCreateValidation(base, clock);
   record(
     `${tag} Terima baseline event valid dengan poster URL opsional`,
@@ -120,7 +101,6 @@ function runEventValidationSuiteForClock(clock, record, { verbose = true } = {})
     verbose
   );
 
-  // 1. Mutasi 1 field: poster_event = null (fallback placeholder)
   const resNoPoster = invokeCreateValidation({ ...base, poster_event: null }, clock);
   record(
     `${tag} Terima event valid tanpa poster (poster_event = null)`,
@@ -129,7 +109,6 @@ function runEventValidationSuiteForClock(clock, record, { verbose = true } = {})
     verbose
   );
 
-  // 2. Mutasi 1 field: tanggal_mulai tepat hari ini (batas bawah kalender produk)
   const resToday = invokeCreateValidation(
     { ...base, tanggal_mulai: clock.today, tanggal_selesai: clock.today },
     clock
@@ -141,7 +120,6 @@ function runEventValidationSuiteForClock(clock, record, { verbose = true } = {})
     verbose
   );
 
-  // 3. Mutasi 1 field: judul < 5 karakter
   const resShortTitle = invokeCreateValidation({ ...base, judul: 'AI' }, clock);
   record(
     `${tag} Tolak judul < 5 karakter (400)`,
@@ -152,7 +130,6 @@ function runEventValidationSuiteForClock(clock, record, { verbose = true } = {})
     verbose
   );
 
-  // 4. Mutasi 1 field: judul > 100 karakter
   const resLongTitle = invokeCreateValidation({ ...base, judul: 'A'.repeat(101) }, clock);
   record(
     `${tag} Tolak judul > 100 karakter (400)`,
@@ -163,7 +140,6 @@ function runEventValidationSuiteForClock(clock, record, { verbose = true } = {})
     verbose
   );
 
-  // 5. Mutasi 1 field: judul hanya simbol (".....")
   const resSymbolTitle = invokeCreateValidation({ ...base, judul: '.....' }, clock);
   record(
     `${tag} Tolak judul hanya simbol / titik "....." (400)`,
@@ -174,7 +150,6 @@ function runEventValidationSuiteForClock(clock, record, { verbose = true } = {})
     verbose
   );
 
-  // 6. Mutasi 1 field: judul kombinasi huruf-angka acak ("hgu7te823t9i")
   const resGibberishAlnum = invokeCreateValidation({ ...base, judul: 'hgu7te823t9i' }, clock);
   record(
     `${tag} Tolak judul kombinasi huruf-angka acak "hgu7te823t9i" (400)`,
@@ -185,7 +160,6 @@ function runEventValidationSuiteForClock(clock, record, { verbose = true } = {})
     verbose
   );
 
-  // 7. Mutasi 1 field: judul deretan vokal tidak bermakna ("gueiuqoeqvb")
   const resGibberishVowels = invokeCreateValidation({ ...base, judul: 'gueiuqoeqvb' }, clock);
   record(
     `${tag} Tolak judul deretan vokal acak "gueiuqoeqvb" (400)`,
@@ -196,7 +170,6 @@ function runEventValidationSuiteForClock(clock, record, { verbose = true } = {})
     verbose
   );
 
-  // 8. Mutasi 1 field: deskripsi < 20 karakter
   const resShortDesc = invokeCreateValidation({ ...base, deskripsi: 'Deskripsi pendek' }, clock);
   record(
     `${tag} Tolak deskripsi < 20 karakter (400)`,
@@ -207,7 +180,6 @@ function runEventValidationSuiteForClock(clock, record, { verbose = true } = {})
     verbose
   );
 
-  // 9. Mutasi 1 field: deskripsi > 3000 karakter
   const resLongDesc = invokeCreateValidation({ ...base, deskripsi: 'A'.repeat(3001) }, clock);
   record(
     `${tag} Tolak deskripsi > 3000 karakter (400)`,
@@ -218,7 +190,6 @@ function runEventValidationSuiteForClock(clock, record, { verbose = true } = {})
     verbose
   );
 
-  // 10. Mutasi 1 field: deskripsi sama persis dengan placeholder bawaan
   const resPlaceholderDesc = invokeCreateValidation(
     {
       ...base,
@@ -235,7 +206,6 @@ function runEventValidationSuiteForClock(clock, record, { verbose = true } = {})
     verbose
   );
 
-  // 11. Mutasi 1 field: deskripsi huruf berulang berlebihan ("zzzzzz...")
   const resRepeatCharDesc = invokeCreateValidation(
     { ...base, deskripsi: 'zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz' },
     clock
@@ -249,7 +219,6 @@ function runEventValidationSuiteForClock(clock, record, { verbose = true } = {})
     verbose
   );
 
-  // 12. Mutasi 1 field: deskripsi keyboard smash
   const resSmashDesc = invokeCreateValidation(
     { ...base, deskripsi: 'asdfghjkl asdfghjkl asdfghjkl asdfghjkl asdfghjkl' },
     clock
@@ -263,7 +232,6 @@ function runEventValidationSuiteForClock(clock, record, { verbose = true } = {})
     verbose
   );
 
-  // 13. Mutasi 1 field: deskripsi kata berulang berturut-turut
   const resSpamWordsDesc = invokeCreateValidation(
     { ...base, deskripsi: 'seminar seminar seminar seminar seminar seminar seminar' },
     clock
@@ -277,7 +245,6 @@ function runEventValidationSuiteForClock(clock, record, { verbose = true } = {})
     verbose
   );
 
-  // 14. Mutasi 1 field: kategori di luar referensi baku
   const resInvalidCat = invokeCreateValidation({ ...base, kategori: 'Konser Musik' }, clock);
   record(
     `${tag} Tolak kategori tidak baku (400)`,
@@ -288,7 +255,6 @@ function runEventValidationSuiteForClock(clock, record, { verbose = true } = {})
     verbose
   );
 
-  // 15. Mutasi 1 field: target_audiences kosong
   const resEmptyAud = invokeCreateValidation({ ...base, target_audiences: [] }, clock);
   record(
     `${tag} Tolak target_audiences kosong (400)`,
@@ -299,7 +265,6 @@ function runEventValidationSuiteForClock(clock, record, { verbose = true } = {})
     verbose
   );
 
-  // 16. Mutasi 1 field: tanggal_mulai sebelum hari ini (clock - 1 hari)
   const resPastStart = invokeCreateValidation(
     { ...base, tanggal_mulai: clock.offsetDays(-1) },
     clock
@@ -313,7 +278,6 @@ function runEventValidationSuiteForClock(clock, record, { verbose = true } = {})
     verbose
   );
 
-  // 17. Mutasi 1 field: tanggal_selesai < tanggal_mulai (dengan tanggal_mulai masa depan valid!)
   const resEndBeforeStart = invokeCreateValidation(
     {
       ...base,
@@ -331,7 +295,6 @@ function runEventValidationSuiteForClock(clock, record, { verbose = true } = {})
     verbose
   );
 
-  // 18. Mutasi 1 field: tanggal kalender tidak nyata (2026-02-30)
   const resFakeDate = invokeCreateValidation({ ...base, tanggal_mulai: '2026-02-30' }, clock);
   record(
     `${tag} Tolak tanggal kalender semu 2026-02-30 (400)`,
@@ -342,7 +305,6 @@ function runEventValidationSuiteForClock(clock, record, { verbose = true } = {})
     verbose
   );
 
-  // 19. Mutasi 1 field: estimasi_peserta < 10 (dengan seluruh field lain valid!)
   const resLowParticipants = invokeCreateValidation({ ...base, estimasi_peserta: 9 }, clock);
   record(
     `${tag} Tolak estimasi_peserta = 9 (< 10) tepat pada aturan peserta (400)`,
@@ -353,7 +315,6 @@ function runEventValidationSuiteForClock(clock, record, { verbose = true } = {})
     verbose
   );
 
-  // 20. Mutasi 1 field: estimasi_peserta tepat batas bawah = 10
   const resMinParticipants = invokeCreateValidation({ ...base, estimasi_peserta: 10 }, clock);
   record(
     `${tag} Terima estimasi_peserta = 10 (batas minimum kontrak DEC-M1-05)`,
@@ -362,7 +323,6 @@ function runEventValidationSuiteForClock(clock, record, { verbose = true } = {})
     verbose
   );
 
-  // 21. Mutasi 1 field: lokasi kosong / spasi saja
   const resBlankLoc = invokeCreateValidation({ ...base, lokasi: '   ' }, clock);
   record(
     `${tag} Tolak lokasi hanya spasi (400)`,
@@ -373,7 +333,6 @@ function runEventValidationSuiteForClock(clock, record, { verbose = true } = {})
     verbose
   );
 
-  // 22. Mutasi 1 field: poster_event URL skema non-HTTP(S)
   const resBadPosterUrl = invokeCreateValidation(
     { ...base, poster_event: 'ftp://files.example.test/poster.png' },
     clock
@@ -387,7 +346,6 @@ function runEventValidationSuiteForClock(clock, record, { verbose = true } = {})
     verbose
   );
 
-  // 23. Jalur Update / Event Historis (DEC-M1-06): edit metadata pada event yang tanggalnya sudah lewat
   const historicalCurrent = {
     status: 'aktif',
     tanggal_mulai: clock.offsetDays(-20),
@@ -408,7 +366,6 @@ function runEventValidationSuiteForClock(clock, record, { verbose = true } = {})
     verbose
   );
 
-  // 24. Jalur Update: tolak status di luar enum ('dibekukan')
   const resBadStatus = invokeUpdateValidation({ status: 'dibekukan' }, historicalCurrent, clock);
   record(
     `${tag} Tolak update status event di luar enum draft/aktif/selesai (400)`,
@@ -419,7 +376,6 @@ function runEventValidationSuiteForClock(clock, record, { verbose = true } = {})
     verbose
   );
 
-  // 25. Validasi parameter route ID event (eventId)
   let badIdCaught = false;
   try {
     eventId('abc');
@@ -434,12 +390,7 @@ function runEventValidationSuiteForClock(clock, record, { verbose = true } = {})
   );
 }
 
-/**
- * Menguji middleware unggah multipart nyata (poster PNG/JPG & PDF proposal Modul 2)
- * serta validasi input authController tanpa menyentuh MySQL/disk.
- */
 async function runRouteMiddlewareAndAuthValidation(clock, record) {
-  // 1. Auth input validation (sebelum menyentuh query DB)
   const badName = await invokeAuthHandler(authController.register, {
     nama: '   ',
     email: 'valid@student.unand.ac.id',
@@ -483,7 +434,6 @@ async function runRouteMiddlewareAndAuthValidation(clock, record) {
     JSON.stringify(emptyLogin)
   );
 
-  // 2. Ephemeral loopback Express harness untuk middleware multipart nyata
   const app = express();
   app.post('/test/poster', eventPosterUpload, (req, res) => {
     try {
@@ -528,7 +478,6 @@ async function runRouteMiddlewareAndAuthValidation(clock, record) {
       return form;
     };
 
-    // a) Valid synthetic PNG
     const pngRes = await fetch(`${baseUrl}/test/poster`, {
       method: 'POST',
       body: buildPosterForm(createSyntheticPngBuffer(), 'poster.png'),
@@ -540,7 +489,6 @@ async function runRouteMiddlewareAndAuthValidation(clock, record) {
       JSON.stringify(pngBody)
     );
 
-    // b) Valid synthetic JPEG
     const jpgRes = await fetch(`${baseUrl}/test/poster`, {
       method: 'POST',
       body: buildPosterForm(createSyntheticJpegBuffer(), 'poster.jpg'),
@@ -552,7 +500,6 @@ async function runRouteMiddlewareAndAuthValidation(clock, record) {
       JSON.stringify(jpgBody)
     );
 
-    // c) Corrupt / fake PNG bytes
     const corruptRes = await fetch(`${baseUrl}/test/poster`, {
       method: 'POST',
       body: buildPosterForm(createCorruptImageBuffer(), 'palsu.png'),
@@ -564,7 +511,6 @@ async function runRouteMiddlewareAndAuthValidation(clock, record) {
       JSON.stringify(corruptBody)
     );
 
-    // d) Oversized > 5 MB poster
     const bigRes = await fetch(`${baseUrl}/test/poster`, {
       method: 'POST',
       body: buildPosterForm(createOversizedPosterBuffer(), 'terlalu-besar.png'),
@@ -576,7 +522,6 @@ async function runRouteMiddlewareAndAuthValidation(clock, record) {
       JSON.stringify(bigBody)
     );
 
-    // e) Mengirim poster_file sekaligus poster_event URL
     const dualRes = await fetch(`${baseUrl}/test/poster`, {
       method: 'POST',
       body: buildPosterForm(createSyntheticPngBuffer(), 'poster.png', {
@@ -590,7 +535,6 @@ async function runRouteMiddlewareAndAuthValidation(clock, record) {
       JSON.stringify(dualBody)
     );
 
-    // f) Sinkronisasi Modul 2 Dhyva: terima PDF sintetis valid (%PDF-1.4)
     const pdfForm = new FormData();
     pdfForm.append('proposal_file', new Blob([createSyntheticPdfBuffer()]), 'proposal.pdf');
     const pdfRes = await fetch(`${baseUrl}/test/proposal-pdf`, { method: 'POST', body: pdfForm });
@@ -601,7 +545,6 @@ async function runRouteMiddlewareAndAuthValidation(clock, record) {
       JSON.stringify(pdfBody)
     );
 
-    // g) Sinkronisasi Modul 2 Dhyva: tolak berkas non-PDF berekstensi .pdf
     const badPdfForm = new FormData();
     badPdfForm.append('proposal_file', new Blob([createCorruptPdfBuffer()]), 'bukan-pdf.pdf');
     const badPdfRes = await fetch(`${baseUrl}/test/proposal-pdf`, {
@@ -644,13 +587,10 @@ async function main() {
     }
   }
 
-  // 1. Jalankan suite utama pada primary clock
   runEventValidationSuiteForClock(primaryClock, record, { verbose: true });
 
-  // 2. Jalankan suite middleware multipart & auth input validation
   await runRouteMiddlewareAndAuthValidation(primaryClock, record);
 
-  // 3. Verifikasi lintas hari kalender berbeda (termasuk akhir tahun, Februari, kabisat, dan jam sistem aktual)
   if (!skipMultiClock) {
     const systemToday = formatLocalCalendarDate(new Date());
     const extraDates = ['2026-09-01', '2026-12-31', '2027-02-28', '2028-02-29', systemToday];
@@ -667,7 +607,6 @@ async function main() {
     );
   }
 
-  // 4. Opsional: verifikasi exit status ketika tepat 1 kasus gagal (Uji T1.3)
   if (simulateSingleFailure) {
     record(
       '[Simulated Failure Check] Kasus gagal tunggal yang disengaja untuk uji exit code 1',

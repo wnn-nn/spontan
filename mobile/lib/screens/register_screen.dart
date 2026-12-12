@@ -217,7 +217,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         const SizedBox(height: 16),
                       ],
 
-                      // 1. Nama Lengkap
                       const Text(
                         'Nama Lengkap',
                         style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
@@ -240,7 +239,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       ),
                       const SizedBox(height: 16),
 
-                      // 2. NIM (10 Digit)
                       const Text(
                         'NIM (Nomor Induk Mahasiswa)',
                         style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
@@ -269,7 +267,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       ),
                       const SizedBox(height: 16),
 
-                      // 3. Program Studi
                       const Text(
                         'Program Studi',
                         style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
@@ -292,7 +289,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       ),
                       const SizedBox(height: 16),
 
-                      // 4. Email Mahasiswa
                       const Text(
                         'Email Mahasiswa',
                         style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
@@ -316,7 +312,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       ),
                       const SizedBox(height: 16),
 
-                      // 5. Password
                       const Text(
                         'Password',
                         style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
@@ -348,7 +343,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       ),
                       const SizedBox(height: 16),
 
-                      // 6. Konfirmasi Password
                       const Text(
                         'Konfirmasi Password',
                         style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textPrimary),

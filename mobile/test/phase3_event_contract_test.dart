@@ -193,7 +193,7 @@ void main() {
     await store.deleted(7);
     pending.complete([event()]);
     await refreshing;
-    await store.saved(event()); // Delayed PUT response that predates DELETE.
+    await store.saved(event());
     expect(store.items.map((e) => e.idEvent), [8]);
   });
 

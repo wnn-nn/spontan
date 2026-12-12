@@ -333,14 +333,12 @@ void main() {
         AppConstants.statusProposalAccepted,
       );
 
-      // Uji fallback offline (NFR-06): API gagal -> data terakhir tetap dipertahankan
       final offlineResult = await repo.refreshProposalStatuses(
         apiFetcher: () async => throw const SocketException('Offline'),
       );
       expect(repo.lastSyncUsedFallback, isTrue);
       expect(offlineResult.any((p) => p.id == 'PROP-SYNC-1'), isTrue);
 
-      // Kembalikan state repository agar tidak memengaruhi test lain
       await repo.refreshProposalStatuses(
         apiFetcher: () async => beforeSnapshot,
       );
@@ -410,7 +408,6 @@ void main() {
       );
       await notifRepo.flush();
 
-      // Verifikasi data tersimpan di SharedPreferences dan dapat dimuat kembali
       expect(
         prefs.getString('spontan_local_kebutuhan_v1'),
         contains('KB-LOCAL-1'),
@@ -424,7 +421,6 @@ void main() {
         contains('Uji Lokal'),
       );
 
-      // Simulasi muat ulang setelah restart aplikasi
       await kebutuhanRepo.initLocalStorage(prefs: prefs);
       final reloadedKebutuhan = await kebutuhanRepo.getByEvent('501');
       expect(reloadedKebutuhan.any((k) => k.id == 'KB-LOCAL-1'), isTrue);
@@ -432,7 +428,6 @@ void main() {
       await proposalRepo.initLocalStorage(prefs: prefs);
       expect(await proposalRepo.getById('PROP-LOCAL-1'), isNotNull);
 
-      // Bersihkan state agar tidak memengaruhi test lain
       await kebutuhanRepo.delete('KB-LOCAL-1');
       await proposalRepo.refreshProposalStatuses(
         apiFetcher: () async => snapshot,
@@ -464,7 +459,6 @@ void main() {
       );
       await Future<void>.delayed(Duration.zero);
 
-      // Simulasi memasuki MainNavigationScreen lagi dengan akun yang sama (id_user: 1)
       await SessionData.prepareForNavigation();
       expect(
         notifRepo.notifications.value.any(
@@ -478,7 +472,6 @@ void main() {
       );
       expect(prefs.getString('spontan_local_owner_user_id_v1'), '1');
 
-      // Simulasi berganti ke akun berbeda (id_user: 2)
       await prefs.setString(
         'spontan_auth_user',
         '{"id_user":2,"nama":"Wanda","email":"wanda@student.unand.ac.id"}',
@@ -496,7 +489,7 @@ void main() {
     });
 
     test('NotificationService menyimpan pesan FCM masuk ke NotificationRepository tanpa duplikasi', () async {
-      await SessionData.signOut(); // Legacy ownerless compatibility in explicit demo scope.
+      await SessionData.signOut();
       final notifRepo = NotificationRepository.instance;
       notifRepo.resetSession();
       final beforeCount = notifRepo.notifications.value.length;
@@ -515,7 +508,6 @@ void main() {
       );
 
       NotificationService.instance.recordRemoteMessage(msg);
-      // Panggilan ulang dengan messageId yang sama tidak menduplikasi notifikasi
       NotificationService.instance.recordRemoteMessage(msg);
 
       expect(notifRepo.notifications.value.length, beforeCount + 1);
@@ -529,7 +521,6 @@ void main() {
     });
 
     test('ProposalRepository mencegah pengajuan ganda aktif namun mengizinkan pengajuan ulang bila Rejected', () async {
-      // This exercises demo/local rules, not an authenticated offline write queue.
       await SessionData.signOut();
       final repo = ProposalRepository.instance;
       final snapshot = List<ProposalModel>.from(await repo.getAll());
@@ -558,7 +549,6 @@ void main() {
         throwsA(isA<StateError>()),
       );
 
-      // Bila eventId 777 punya proposal Rejected untuk sponsor berbeda, tetap boleh
       await repo.add(
         ProposalModel(
           id: 'PROP-REJ-1',

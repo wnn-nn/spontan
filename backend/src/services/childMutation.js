@@ -13,8 +13,6 @@ const CHILD_TARGETS = {
   saved_sponsor: { table: 'sponsor_tersimpan', idColumn: 'id' },
 };
 
-// Buffer HTTP output until COMMIT succeeds; all SQL in the async scope uses
-// the same connection. Discovery reads do not lock children before the parent.
 async function childMutation(req, res, kind, action) {
   const callbacks = [];
   const output = await transaction(async (db) => {

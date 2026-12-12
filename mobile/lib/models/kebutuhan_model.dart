@@ -3,11 +3,11 @@ import 'app_constants.dart';
 class KebutuhanModel {
   final String id;
   final String eventId;
-  final String jenis; // Nilai baku dari AppConstants.jenisKebutuhanOptions
+  final String jenis;
   final String deskripsi;
-  final double nilai; // Estimasi nilai dalam Rupiah
+  final double nilai;
   final String? satuanKeterangan;
-  final String status; // Nilai baku dari AppConstants.statusKebutuhan*
+  final String status;
 
   KebutuhanModel({
     required this.id,

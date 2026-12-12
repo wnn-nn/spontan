@@ -1,6 +1,3 @@
-// Opt-in test against a local API/MySQL instance (defaults to http://127.0.0.1:5000/api,
-// or set SPONTAN_API_BASE_URL + DB_NAME=*_test for an isolated test server).
-// Creates only disposable fixtures and removes those exact fixtures afterwards.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { randomInt, randomUUID } = require('node:crypto');
@@ -51,7 +48,6 @@ test('poster multipart persists, can be read again, and stays optional', {
       lokasi: 'Ruang Uji',
       estimasi_peserta: 10,
     };
-    // A repo-owned valid PNG; no user photo or credentials are read.
     const bytes = await readFile(path.join(__dirname, '../../mobile/assets/images/logo.png'));
     const form = new FormData();
     for (const [key, value] of Object.entries(fields)) {

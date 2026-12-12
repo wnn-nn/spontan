@@ -1,14 +1,3 @@
-/**
- * Konfigurasi Keamanan & Lingkungan Runtime Backend SPONTAN (Phase 2 — Task P2.1)
- *
- * Memisahkan perilaku development/test dari production/release:
- *  - Pada release/production: mewajibkan JWT_SECRET eksternal yang kuat (>= 32 karakter,
- *    bukan nilai fallback development), mewajibkan DB_NAME & DB_USER eksplisit, dan
- *    melarang ENABLE_DEV_DIAGNOSTICS.
- *  - Menyediakan sanitasi log agar error log tidak membocorkan JWT, password, email akun,
- *    atau isi query SQL mentah.
- *  - Menegakkan HTTPS untuk target host nonlokal.
- */
 require('dotenv').config();
 
 const KNOWN_DEV_FALLBACK_JWT_SECRET = 'spontan_super_secret_jwt_key_unand_2026';
@@ -109,12 +98,10 @@ function isAllowedCleartextHost(hostname, env = process.env) {
     .replace(/^\[|\]$/g, '');
   if (!clean) return false;
 
-  // Loopback & emulator bridge
   if (clean === 'localhost' || clean === '127.0.0.1' || clean === '::1' || clean === '10.0.2.2') {
     return true;
   }
 
-  // Di mode non-release, izinkan pengujian HP fisik via Wi-Fi LAN privat kecuali REQUIRE_HTTPS_NONLOCAL=true memaksa ketat
   if (!isReleaseRuntime(env) && isPrivateLanIpv4(clean)) {
     return true;
   }

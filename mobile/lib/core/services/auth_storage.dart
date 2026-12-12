@@ -10,21 +10,9 @@ import 'auth_runtime_stub.dart'
     if (dart.library.io) 'auth_runtime_io.dart'
     as runtime;
 
-/// Penyimpanan kredensial & identitas sesi aktif (Phase 2 — Task P2.3).
-///
-/// - Pada perangkat Android nyata, JWT disimpan terenkripsi AES-256-GCM melalui
-///   Android Keystore (`com.spontan.spontan/secure_auth_storage`) dan kunci plaintext
-///   lama di `SharedPreferences` dihapus otomatis saat migrasi.
-/// - Pada lingkungan widget/unit test (ketika native channel belum terpasang dan
-///   melempar [MissingPluginException]) atau platform non-Android, otomatis
-///   memakai fallback `SharedPreferences` agar seluruh suite test tetap kompatibel.
-/// - Menyediakan [sessionEpoch] monotonik untuk menolak respons HTTP terlambat
-///   setelah logout atau pergantian akun.
 class AuthStorage {
   static const String _keyToken = 'spontan_auth_token';
   static const String _keyUser = 'spontan_auth_user';
-  // A non-secret durable logout marker also blocks a native token whose delete
-  // failed. Only a successfully persisted fresh login may lift this marker.
   static const String _keyTokenDisabled = 'spontan_auth_token_disabled';
   static const MethodChannel _secureChannel = MethodChannel(
     'com.spontan.spontan/secure_auth_storage',
@@ -63,7 +51,6 @@ class AuthStorage {
     }
   }
 
-  /// Invalidate responses immediately, before slower notification/cache cleanup.
   static void invalidateSession() {
     _sessionEpoch++;
     _cachedToken = null;
@@ -80,31 +67,25 @@ class AuthStorage {
     if (oldToken != null) expiredSession.value = oldToken;
   }
 
-  /// Notifier token sesi yang terdeteksi kedaluwarsa (401).
   static final ValueNotifier<String?> expiredSession = ValueNotifier<String?>(
     null,
   );
 
-  /// Notifier identitas pengguna sesi aktif agar Beranda & Profil selalu sinkron.
   static final ValueNotifier<UserModel?> currentUser =
       ValueNotifier<UserModel?>(null);
 
-  /// Nomor generasi sesi monotonik; bertambah setiap token berganti atau logout.
   static int get sessionEpoch => _sessionEpoch;
 
-  /// Token autentikasi yang tersimpan di memori setelah [getToken] / [saveToken].
   static String? get cachedToken => _cachedToken;
 
   static bool get _useAndroidSecureChannel =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
-  /// Memeriksa apakah pasangan [epoch] dan [token] masih mewakili sesi yang aktif saat ini.
   static bool isCurrentSession({required int epoch, required String? token}) {
     if (token == null || token.isEmpty) return false;
     return _sessionEpoch == epoch && _cachedToken == token;
   }
 
-  /// Melaporkan bahwa [token] ditolak 401 oleh server, hanya bila sesi belum berganti.
   static void reportExpired(String token, {int? epoch}) {
     if (token.isEmpty) return;
     if (_cachedToken == token && (epoch == null || _sessionEpoch == epoch)) {
@@ -114,7 +95,6 @@ class AuthStorage {
     }
   }
 
-  // Simpan Token
   static Future<void> saveToken(String token) {
     final epoch = ++_sessionEpoch;
     _cachedToken = null;
@@ -158,7 +138,6 @@ class AuthStorage {
     });
   }
 
-  // Ambil Token
   static Future<String?> getToken() => _serialize(() async {
     final prefs = await SharedPreferences.getInstance();
     if (prefs.getBool(_keyTokenDisabled) == true) return null;
@@ -170,7 +149,6 @@ class AuthStorage {
         resolved = await _secureChannel.invokeMethod<String>('readToken');
         if (epoch != _sessionEpoch) return _cachedToken;
         if (resolved == null || resolved.isEmpty) {
-          // Migrasi satu kali dari token plaintext lama bila ada
           final legacy = prefs.getString(_keyToken);
           if (legacy != null && legacy.isNotEmpty) {
             if (await _secureChannel.invokeMethod<bool>('writeToken', {
@@ -213,7 +191,6 @@ class AuthStorage {
     return _cachedToken;
   });
 
-  // Simpan Data Pengguna
   static Future<void> saveUser(UserModel user) {
     final epoch = _sessionEpoch;
     return _serialize(() async {
@@ -226,7 +203,6 @@ class AuthStorage {
     });
   }
 
-  // Ambil Data Pengguna
   static Future<UserModel?> getUser() => _serialize(() async {
     final epoch = _sessionEpoch;
     final prefs = await SharedPreferences.getInstance();
@@ -251,7 +227,6 @@ class AuthStorage {
     }
   });
 
-  // Hapus Sesi (Logout di perangkat)
   static Future<void> clear() {
     invalidateSession();
     return _serialize(() async {
@@ -261,9 +236,9 @@ class AuthStorage {
         try {
           await _secureChannel.invokeMethod<bool>('deleteToken');
         } on MissingPluginException {
-          // The persisted marker remains authoritative even without a channel.
+          debugPrint('AuthStorage native delete skipped.');
         } on PlatformException {
-          // Do not restore a token if native deletion failed and later recovers.
+          debugPrint('AuthStorage native delete failed; marker active.');
         }
       }
       await prefs.remove(_keyToken);

@@ -3,26 +3,19 @@ import '../../models/kebutuhan_model.dart';
 import '../../models/matching_score_model.dart';
 import '../../models/sponsor_model.dart';
 
-/// Algoritma Rule-based Matching Sponsorship (PRD v1.1 §2.8 & Modul 3 Step 5.2).
-///
-/// Menghitung Matching Score (0–100) secara deterministik:
-/// Score = P1 (Kategori: 40) + P2 (Audience: 30) + P3 (Kebutuhan: 30)
 class MatchingCalculator {
   MatchingCalculator._();
 
-  /// Menghitung kecocokan antara sebuah [event] dengan satu [sponsor].
   static MatchingScoreModel calculate({
     required EventModel event,
     required SponsorModel sponsor,
     required List<KebutuhanModel> kebutuhanList,
   }) {
-    // ── P1: Kategori Event (Maks. 40 poin) ───────────────────────────────────
     final eventKategoriLower = event.kategori.trim().toLowerCase();
     final isKategoriMatch = sponsor.preferensiKategori
         .any((k) => k.trim().toLowerCase() == eventKategoriLower);
     final int p1Score = isKategoriMatch ? 40 : 0;
 
-    // ── P2: Target Audience (Maks. 30 poin) ──────────────────────────────────
     final sponsorAudiencesLower = sponsor.preferensiTargetAudience
         .map((a) => a.trim().toLowerCase())
         .toSet();
@@ -41,12 +34,10 @@ class MatchingCalculator {
     }
     final int p2Score = isAudienceMatch ? 30 : 0;
 
-    // ── P3: Jenis Kebutuhan Sponsorship (Maks. 30 poin) ─────────────────────
     final sponsorJenisLower = sponsor.preferensiJenisSponsorship
         .map((j) => j.trim().toLowerCase())
         .toSet();
 
-    // Himpunan jenis kebutuhan unik event (Dana, Barang, Media Partner, dsb.)
     final eventJenisSet = kebutuhanList
         .map((k) => k.jenis.trim())
         .where((j) => j.isNotEmpty)
@@ -66,7 +57,6 @@ class MatchingCalculator {
       p3Score = ((30 * matchedJenisCount) / eventJenisSet.length).round();
     }
 
-    // ── Total Score & Label (PRD §2.8.4 & §2.8.5) ───────────────────────────
     final int totalScore = (p1Score + p2Score + p3Score).clamp(0, 100);
 
     String label;
@@ -78,7 +68,6 @@ class MatchingCalculator {
       label = 'Rendah';
     }
 
-    // ── Pembentukan Alasan Matching & Catatan Kurang (PRD §2.8.6) ───────────
     final List<String> matches = [];
     final List<String> missing = [];
 
@@ -136,8 +125,6 @@ class MatchingCalculator {
     );
   }
 
-  /// Menghitung skor matching untuk seluruh sponsor, menyaring hanya skor >= 40 (ambang tampil),
-  /// dan mengurutkannya dari skor tertinggi ke terendah lalu nama brand A-Z (PRD §2.8.5).
   static List<MatchingScoreModel> calculateRecommendations({
     required EventModel event,
     required List<SponsorModel> allSponsors,
@@ -152,13 +139,11 @@ class MatchingCalculator {
         kebutuhanList: kebutuhanList,
       );
 
-      // Ambang Tampil: Hanya skor >= 40 yang ditampilkan (PRD §2.8.5)
       if (scoreModel.score >= 40) {
         results.add(scoreModel);
       }
     }
 
-    // Urutan: Skor tertinggi ke terendah, lalu nama brand A-Z jika skor sama
     results.sort((a, b) {
       final scoreCompare = b.score.compareTo(a.score);
       if (scoreCompare != 0) return scoreCompare;

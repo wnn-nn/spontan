@@ -46,7 +46,6 @@ void main() {
         (tester) async {
       PickedUploadFile? pickedResult;
 
-      // 1. Tolak ekstensi selain .pdf
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -69,7 +68,6 @@ void main() {
       expect(find.text('Dokumen proposal wajib berformat .pdf.'), findsOneWidget);
       expect(pickedResult, isNull);
 
-      // 2. Tolak ukuran > 10 MB
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -92,7 +90,6 @@ void main() {
       expect(find.text('Ukuran dokumen PDF maksimal 10 MB.'), findsOneWidget);
       expect(pickedResult, isNull);
 
-      // 3. Terima PDF valid <= 10 MB
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -117,7 +114,6 @@ void main() {
       expect(find.text('proposal_resmi.pdf'), findsOneWidget);
       expect(find.text('Ganti Dokumen PDF'), findsOneWidget);
 
-      // Hapus berkas
       await tester.tap(find.byTooltip('Hapus berkas'));
       await tester.pumpAndSettle();
       expect(pickedResult, isNull);
@@ -240,7 +236,6 @@ void main() {
       bool? firstResult;
       bool? secondResult;
 
-      // 1. Simpan sebagai Draft
       await tester.pumpWidget(
         MaterialApp(
           home: Builder(
@@ -286,7 +281,6 @@ void main() {
       final draft = afterDraft.last;
       expect(draft.status, AppConstants.statusProposalDraft);
 
-      // 2. Edit Draft dan Kirim Proposal (Draft -> Pending)
       await tester.pumpWidget(
         MaterialApp(
           key: const ValueKey('edit-draft-app'),

@@ -2,9 +2,6 @@ const mysql = require('mysql2/promise');
 require('dotenv').config();
 const { databaseOptions } = require('../config/databaseOptions');
 
-/**
- * Migrasi aditif & idempoten untuk tabel `sponsor_tersimpan` (Modul 3 - Bookmark & Catatan).
- */
 async function migrateSavedSponsors(externalDb) {
   const dbName = process.env.DB_NAME || 'spontan_db';
   if (!/^[a-zA-Z0-9_-]+$/.test(dbName)) {
@@ -35,7 +32,6 @@ async function migrateSavedSponsors(externalDb) {
     );
     const existing = new Map(cols.map((c) => [c.COLUMN_NAME, c.DATA_TYPE]));
 
-    // Jika tabel lama belum punya kolom `id` atau `id_user`, buat ulang dengan skema standar
     if (!existing.has('id') || !existing.has('id_user')) {
       await db.query('DROP TABLE sponsor_tersimpan;');
       await db.query(`
