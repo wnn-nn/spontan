@@ -474,15 +474,25 @@ class NotificationScreen extends StatelessWidget {
                     copyLabel: 'Salin FCM Token',
                     copiedMessage: 'FCM Token berhasil disalin',
                   ),
-                  const SizedBox(height: 12),
-                  _buildTokenSection(
-                    context: context,
-                    sheetContext: sheetContext,
-                    label: 'Firebase Installation ID (FID):',
-                    listenable: service.installationId,
-                    emptyText: 'Mendaftarkan perangkat ke Firebase...',
-                    copyLabel: 'Salin Installation ID',
-                    copiedMessage: 'Installation ID berhasil disalin',
+                  ValueListenableBuilder<String?>(
+                    valueListenable: service.installationId,
+                    builder: (context, fid, _) {
+                      if (fid == null || fid.isEmpty) {
+                        return const SizedBox.shrink();
+                      }
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: _buildTokenSection(
+                          context: context,
+                          sheetContext: sheetContext,
+                          label: 'Firebase Installation ID (FID):',
+                          listenable: service.installationId,
+                          emptyText: '',
+                          copyLabel: 'Salin Installation ID',
+                          copiedMessage: 'Installation ID berhasil disalin',
+                        ),
+                      );
+                    },
                   ),
                   const SizedBox(height: 12),
                   SizedBox(

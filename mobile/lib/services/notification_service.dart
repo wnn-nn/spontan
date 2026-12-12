@@ -318,11 +318,6 @@ class NotificationService implements EventNotificationDevice {
       }
       await refreshPermissionAndChannelStatus();
       _listenRegistration();
-      try {
-        await _messaging.register();
-      } catch (e) {
-        debugPrint('Registrasi FID FCM belum selesai: $e');
-      }
       await _loadFcmToken();
       _listenMessages();
 
@@ -344,11 +339,6 @@ class NotificationService implements EventNotificationDevice {
     }
     fcmError.value = null;
     await refreshPermissionAndChannelStatus();
-    try {
-      await _messaging.register();
-    } catch (e) {
-      debugPrint('Registrasi ulang FID FCM belum selesai: $e');
-    }
     await _loadFcmToken();
   }
 
