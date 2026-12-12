@@ -32,7 +32,52 @@ class ApiFailure implements Exception {
 }
 
 class ApiService {
-  static const Duration _timeout = Duration(seconds: 8);
+  static Duration get _requestTimeout =>
+      ApiConstants.isLocalUrl(ApiConstants.baseUrl)
+          ? const Duration(seconds: 8)
+          : const Duration(seconds: 30);
+
+  static String get _serverSleepMessage {
+    final baseRoot = ApiConstants.baseUrl.replaceFirst(RegExp(r'/api/?$'), '');
+    return 'Server backend sedang mode tidur (503). Buka $baseRoot/api/health di browser atau tekan Start di hosting, tunggu 1-2 menit lalu coba lagi.';
+  }
+
+  static Map<String, dynamic> _decodeJsonObjectOrThrow(http.Response response) {
+    final trimmed = response.body.trimLeft();
+    final isWakeOrGatewayHtml =
+        response.headers['x-wake-page'] == 'true' ||
+        ((response.statusCode == 502 ||
+                response.statusCode == 503 ||
+                response.statusCode == 504) &&
+            (trimmed.isEmpty || trimmed.startsWith('<')));
+    if (isWakeOrGatewayHtml) {
+      throw ApiFailure(_serverSleepMessage, statusCode: response.statusCode);
+    }
+    if (response.statusCode == 503) {
+      try {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map<String, dynamic> &&
+            decoded['message'] is String &&
+            (decoded['message'] as String).trim().isNotEmpty) {
+          throw ApiFailure(
+            (decoded['message'] as String).trim(),
+            statusCode: 503,
+          );
+        }
+      } on ApiFailure {
+        rethrow;
+      } catch (_) {}
+      throw ApiFailure(_serverSleepMessage, statusCode: 503);
+    }
+    if (response.body.isEmpty) {
+      return <String, dynamic>{};
+    }
+    final decoded = jsonDecode(response.body);
+    if (decoded is Map<String, dynamic>) {
+      return decoded;
+    }
+    throw const FormatException('Response body is not a JSON object');
+  }
 
   static Future<void> _persistAuth(String token, UserModel user) async {
     await AuthStorage.saveToken(token);
@@ -93,27 +138,27 @@ class ApiService {
         case 'GET':
           response = await httpClient
               .get(url, headers: headers)
-              .timeout(_timeout);
+              .timeout(_requestTimeout);
           break;
         case 'POST':
           response = await httpClient
               .post(url, headers: headers, body: encodedBody)
-              .timeout(_timeout);
+              .timeout(_requestTimeout);
           break;
         case 'PUT':
           response = await httpClient
               .put(url, headers: headers, body: encodedBody)
-              .timeout(_timeout);
+              .timeout(_requestTimeout);
           break;
         case 'PATCH':
           response = await httpClient
               .patch(url, headers: headers, body: encodedBody)
-              .timeout(_timeout);
+              .timeout(_requestTimeout);
           break;
         case 'DELETE':
           response = await httpClient
               .delete(url, headers: headers)
-              .timeout(_timeout);
+              .timeout(_requestTimeout);
           break;
         default:
           throw UnsupportedError('HTTP method $method tidak didukung.');
@@ -137,9 +182,7 @@ class ApiService {
         );
       }
 
-      final decoded = response.body.isNotEmpty
-          ? jsonDecode(response.body) as Map<String, dynamic>
-          : <String, dynamic>{};
+      final decoded = _decodeJsonObjectOrThrow(response);
 
       if (response.statusCode >= 200 &&
           response.statusCode < 300 &&
@@ -242,7 +285,7 @@ class ApiService {
         );
       }
 
-      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+      final decoded = _decodeJsonObjectOrThrow(response);
       if (response.statusCode >= 200 &&
           response.statusCode < 300 &&
           decoded['success'] == true) {
@@ -302,8 +345,8 @@ class ApiService {
 
       final response = await http
           .post(url, headers: headers, body: body)
-          .timeout(_timeout);
-      final data = jsonDecode(response.body);
+          .timeout(_requestTimeout);
+      final data = _decodeJsonObjectOrThrow(response);
 
       if (response.statusCode == 201 && data['success'] == true) {
         if (authEpoch != AuthStorage.sessionEpoch) {
@@ -323,6 +366,17 @@ class ApiService {
           'message': data['message'] ?? 'Gagal mendaftar akun.',
         };
       }
+    } on ApiFailure catch (e) {
+      return {
+        'success': false,
+        'statusCode': e.statusCode,
+        'message': e.message,
+      };
+    } on FormatException {
+      return {
+        'success': false,
+        'message': 'Respons server tidak valid (${ApiConstants.baseUrl}).',
+      };
     } on http.ClientException {
       return {
         'success': false,
@@ -359,8 +413,8 @@ class ApiService {
 
       final response = await http
           .post(url, headers: headers, body: body)
-          .timeout(_timeout);
-      final data = jsonDecode(response.body);
+          .timeout(_requestTimeout);
+      final data = _decodeJsonObjectOrThrow(response);
 
       if (response.statusCode == 200 && data['success'] == true) {
         if (authEpoch != AuthStorage.sessionEpoch) {
@@ -379,6 +433,13 @@ class ApiService {
           'message': data['message'] ?? 'Email atau password salah.',
         };
       }
+    } on ApiFailure catch (e) {
+      return {'success': false, 'message': e.message};
+    } on FormatException {
+      return {
+        'success': false,
+        'message': 'Respons server tidak valid (${ApiConstants.baseUrl}).',
+      };
     } on http.ClientException {
       return {
         'success': false,
@@ -406,13 +467,13 @@ class ApiService {
     Future<http.Response> Function(Map<String, String>) request, {
     bool withAuth = true,
     bool notifyOnUnauthorized = true,
-    Duration timeout = _timeout,
+    Duration? timeout,
   }) async {
     final headers = await _getHeaders(withAuth: withAuth);
     final requestToken = AuthStorage.cachedToken;
     final requestEpoch = AuthStorage.sessionEpoch;
     try {
-      final response = await request(headers).timeout(timeout);
+      final response = await request(headers).timeout(timeout ?? _requestTimeout);
       if (withAuth &&
           (AuthStorage.sessionEpoch != requestEpoch ||
               AuthStorage.cachedToken != requestToken)) {
@@ -431,22 +492,22 @@ class ApiService {
         );
       }
 
-      final decoded = jsonDecode(response.body);
-      if (decoded is Map<String, dynamic>) {
-        if (response.statusCode >= 200 &&
-            response.statusCode < 300 &&
-            decoded['success'] == true) {
-          return decoded;
-        }
-        final message = decoded['message'];
-        if (message is String) {
-          throw ApiFailure(message, statusCode: response.statusCode);
-        }
+      final decoded = _decodeJsonObjectOrThrow(response);
+      if (response.statusCode >= 200 &&
+          response.statusCode < 300 &&
+          decoded['success'] == true) {
+        return decoded;
+      }
+      final message = decoded['message'];
+      if (message is String) {
+        throw ApiFailure(message, statusCode: response.statusCode);
       }
       throw ApiFailure(
         'Respons server tidak valid.',
         statusCode: response.statusCode,
       );
+    } on ApiFailure {
+      rethrow;
     } on TimeoutException {
       throw const ApiFailure('Waktu koneksi habis. Silakan coba lagi.');
     } on http.ClientException {
@@ -888,7 +949,7 @@ class ApiService {
             },
             body: jsonEncode({'fcm_token': trimmed, 'platform': platform}),
           )
-          .timeout(_timeout);
+          .timeout(_requestTimeout);
       if (requestEpoch != AuthStorage.sessionEpoch) return false;
       return response.statusCode >= 200 && response.statusCode < 300;
     } catch (_) {

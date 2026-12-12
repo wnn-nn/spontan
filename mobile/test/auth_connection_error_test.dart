@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:spontan/core/constants/api_constants.dart';
 import 'package:spontan/core/services/api_service.dart';
 import 'package:spontan/core/services/auth_storage.dart';
 
@@ -83,6 +84,58 @@ void main() {
         'message': 'Email atau password salah.',
       });
       expect(await AuthStorage.getToken(), isNull);
+    },
+  );
+
+  test(
+    'isLocalUrl distinguishes local development hosts from hosted HTTPS APIs',
+    () {
+      expect(ApiConstants.isLocalUrl('http://127.0.0.1:5000/api'), isTrue);
+      expect(ApiConstants.isLocalUrl('http://10.0.2.2:5000/api'), isTrue);
+      expect(ApiConstants.isLocalUrl('http://192.168.1.15:5000/api'), isTrue);
+      expect(
+        ApiConstants.isLocalUrl(
+          'https://spontan-backend-e7c57.containers.snapdeploy.app/api',
+        ),
+        isFalse,
+      );
+    },
+  );
+
+  test(
+    'login and REST requests report friendly message on 503 container sleep HTML',
+    () async {
+      final wakeHtmlClient = MockClient(
+        (_) async => http.Response(
+          '<!DOCTYPE html><html><title>Waking up your container...</title></html>',
+          503,
+          headers: {
+            'content-type': 'text/html; charset=utf-8',
+            'x-wake-page': 'true',
+          },
+        ),
+      );
+
+      final loginResult = await http.runWithClient(
+        () =>
+            ApiService.login(email: 'user@example.test', password: 'test-pass'),
+        () => wakeHtmlClient,
+      );
+      expect(loginResult['success'], isFalse);
+      expect(loginResult['message'], contains('mode tidur (503)'));
+      expect(loginResult['message'], isNot(contains('FormatException')));
+
+      await expectLater(
+        () => http.runWithClient(
+          () => ApiService.getReferenceData(),
+          () => wakeHtmlClient,
+        ),
+        throwsA(
+          isA<ApiFailure>()
+              .having((e) => e.statusCode, 'statusCode', 503)
+              .having((e) => e.message, 'message', contains('mode tidur (503)')),
+        ),
+      );
     },
   );
 }

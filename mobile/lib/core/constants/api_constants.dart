@@ -66,6 +66,19 @@ class ApiConstants {
   }
 
   // Inisialisasi awal saat aplikasi dibuka
+  static bool isLocalUrl(String candidateUrl) {
+    try {
+      final host = Uri.parse(candidateUrl.trim()).host.toLowerCase();
+      return host == 'localhost' ||
+          host == '127.0.0.1' ||
+          host == '::1' ||
+          host == '10.0.2.2' ||
+          isPrivateLanIpv4(host);
+    } catch (_) {
+      return false;
+    }
+  }
+
   static bool isPrivateLanIpv4(String host) {
     if (RegExp(r'^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$').hasMatch(host)) return true;
     if (RegExp(r'^192\.168\.\d{1,3}\.\d{1,3}$').hasMatch(host)) return true;
@@ -161,7 +174,7 @@ class ApiConstants {
   }
 
   // Fungsi tes endpoint /api/health
-  static Future<bool> checkHealth(String candidateBaseUrl, {int timeoutMs = 2000}) async {
+  static Future<bool> checkHealth(String candidateBaseUrl, {int timeoutMs = 5000}) async {
     try {
       final cleanUrl = validateBaseUrl(candidateBaseUrl);
       final uri = Uri.parse('$cleanUrl/health');
