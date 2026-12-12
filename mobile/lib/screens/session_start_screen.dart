@@ -16,6 +16,7 @@ class SessionStartScreen extends StatefulWidget {
 class _SessionStartScreenState extends State<SessionStartScreen> {
   String? _error;
   bool _signingOut = false;
+  bool _canContinueOffline = false;
 
   @override
   void initState() {
@@ -34,8 +35,19 @@ class _SessionStartScreenState extends State<SessionStartScreen> {
     );
   }
 
+  Future<void> _continueOffline() async {
+    await SessionData.prepareForNavigation();
+    if (!mounted) return;
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(builder: (_) => const MainNavigationScreen()),
+    );
+  }
+
   Future<void> _verify() async {
-    setState(() => _error = null);
+    setState(() {
+      _error = null;
+      _canContinueOffline = false;
+    });
     try {
       final user = await ApiService.getMe();
       if (!mounted) return;
@@ -51,11 +63,22 @@ class _SessionStartScreenState extends State<SessionStartScreen> {
       if (e.statusCode == 401 || e.statusCode == 404) {
         await _login(notice: 'Sesi telah berakhir. Silakan masuk kembali.');
       } else {
+        final cachedUser = await AuthStorage.getUser();
+        if (!mounted) return;
         // Pisahkan timeout / offline / 5xx dari sesi invalid: pertahankan token & beri opsi retry
-        setState(() => _error = e.message);
+        setState(() {
+          _error = e.message;
+          _canContinueOffline = cachedUser != null;
+        });
       }
     } catch (_) {
-      if (mounted) setState(() => _error = 'Sesi belum dapat diverifikasi.');
+      final cachedUser = await AuthStorage.getUser();
+      if (mounted) {
+        setState(() {
+          _error = 'Sesi belum dapat diverifikasi.';
+          _canContinueOffline = cachedUser != null;
+        });
+      }
     }
   }
 
@@ -78,6 +101,13 @@ class _SessionStartScreenState extends State<SessionStartScreen> {
                       onPressed: _verify,
                       child: const Text('Coba lagi'),
                     ),
+                    if (_canContinueOffline) ...[
+                      const SizedBox(height: 8),
+                      OutlinedButton(
+                        onPressed: _continueOffline,
+                        child: const Text('Lanjut Mode Offline'),
+                      ),
+                    ],
                     TextButton(
                       onPressed: () => _login(),
                       child: const Text('Keluar dari akun'),

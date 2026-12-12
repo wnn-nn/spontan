@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -389,6 +391,10 @@ class NotificationScreen extends StatelessWidget {
 
   void _showFcmStatusSheet(BuildContext context) {
     final service = NotificationService.instance;
+    if (service.isSupportedPlatform &&
+        (service.fcmToken.value == null || service.fcmToken.value!.isEmpty)) {
+      unawaited(service.refreshFcmTokens());
+    }
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: AppColors.surface,
@@ -481,6 +487,15 @@ class NotificationScreen extends StatelessWidget {
                   const SizedBox(height: 12),
                   SizedBox(
                     width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: () => unawaited(service.refreshFcmTokens()),
+                      icon: const Icon(Icons.refresh_rounded, size: 18),
+                      label: const Text('Muat Ulang Token FCM'),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
                     child: FilledButton.icon(
                       onPressed: () async {
                         await service.showLocalTestPopup();
@@ -525,9 +540,9 @@ class NotificationScreen extends StatelessWidget {
           builder: (context, value, _) {
             if (value == null || value.isEmpty) {
               return ValueListenableBuilder<String?>(
-                valueListenable: NotificationService.instance.lastError,
+                valueListenable: NotificationService.instance.fcmError,
                 builder: (context, err, _) => Text(
-                  err != null ? 'Gagal registrasi FCM: $err' : emptyText,
+                  err != null ? 'Gagal mengambil token FCM: $err' : emptyText,
                   style: const TextStyle(
                     fontSize: 12.5,
                     color: AppColors.textSecondary,

@@ -1,0 +1,6 @@
+-keep class com.dexterous.flutterlocalnotifications.** { *; }
+-keep class com.google.gson.** { *; }
+-keepattributes Signature
+-keepattributes *Annotation*
+-keep class io.flutter.plugins.firebase.messaging.** { *; }
+-keep class com.spontan.spontan.** { *; }

@@ -208,6 +208,9 @@ class _FileUploadWidgetState extends State<FileUploadWidget> {
     } else {
       final image = await _imagePicker.pickImage(
         source: source,
+        maxWidth: 1920,
+        maxHeight: 1920,
+        imageQuality: 82,
         preferredCameraDevice: CameraDevice.rear,
         requestFullMetadata: false,
       );

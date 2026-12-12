@@ -170,8 +170,11 @@ class NotificationService implements EventNotificationDevice {
   final ValueNotifier<NotificationDeviceStatus?> deviceStatus =
       ValueNotifier<NotificationDeviceStatus?>(null);
 
-  /// Pesan kesalahan registrasi/inisialisasi terbaru (jika ada).
+  /// Pesan kesalahan sinkronisasi pengingat terbaru (jika ada).
   final ValueNotifier<String?> lastError = ValueNotifier<String?>(null);
+
+  /// Pesan kesalahan registrasi FCM / token perangkat terbaru (jika ada).
+  final ValueNotifier<String?> fcmError = ValueNotifier<String?>(null);
 
   StreamSubscription<String>? _registrationSubscription;
   StreamSubscription<String>? _tokenRefreshSubscription;
@@ -315,7 +318,11 @@ class NotificationService implements EventNotificationDevice {
       }
       await refreshPermissionAndChannelStatus();
       _listenRegistration();
-      await _messaging.register();
+      try {
+        await _messaging.register();
+      } catch (e) {
+        debugPrint('Registrasi FID FCM belum selesai: $e');
+      }
       await _loadFcmToken();
       _listenMessages();
 
@@ -323,9 +330,26 @@ class NotificationService implements EventNotificationDevice {
       lastError.value = null;
       _initialized = true;
     } catch (e) {
+      fcmError.value = e.toString();
       lastError.value = e.toString();
       debugPrint('Gagal inisialisasi NotificationService: $e');
     }
+  }
+
+  Future<void> refreshFcmTokens() async {
+    if (!isSupportedPlatform) return;
+    if (!_initialized) {
+      await init();
+      return;
+    }
+    fcmError.value = null;
+    await refreshPermissionAndChannelStatus();
+    try {
+      await _messaging.register();
+    } catch (e) {
+      debugPrint('Registrasi ulang FID FCM belum selesai: $e');
+    }
+    await _loadFcmToken();
   }
 
   Future<void> _initLocalNotifications() async {
@@ -390,10 +414,9 @@ class NotificationService implements EventNotificationDevice {
     _registrationSubscription = _messaging.onRegistered.listen(
       (String id) {
         installationId.value = id;
-        lastError.value = null;
+        fcmError.value = null;
       },
       onError: (Object error) {
-        lastError.value = error.toString();
         debugPrint('Gagal registrasi ke FCM: $error');
       },
     );
@@ -417,9 +440,11 @@ class NotificationService implements EventNotificationDevice {
       final token = await _messaging.getToken();
       if (token != null && token.isNotEmpty) {
         fcmToken.value = token;
+        fcmError.value = null;
         unawaited(syncDeviceTokenWithBackend());
       }
     } catch (e) {
+      fcmError.value = e.toString();
       debugPrint('Gagal mengambil FCM token: $e');
     }
   }

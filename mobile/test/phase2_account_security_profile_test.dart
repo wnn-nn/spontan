@@ -383,6 +383,36 @@ void main() {
         }, () => client);
       },
     );
+
+    testWidgets(
+      'SessionStartScreen mengizinkan Lanjut Mode Offline bila user cache tersedia dan menolak pada 401',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({
+          'spontan_auth_token': 'cached-offline-token',
+          'spontan_auth_user': jsonEncode({
+            'id_user': 1,
+            'nama': 'Dhyva Offline',
+            'email': 'dhyva@student.unand.ac.id',
+          }),
+        });
+        final offlineClient = MockClient(
+          (request) async => throw http.ClientException('offline', request.url),
+        );
+
+        await http.runWithClient(() async {
+          await tester.pumpWidget(
+            const MaterialApp(home: SessionStartScreen()),
+          );
+          await tester.pumpAndSettle();
+
+          expect(find.text('Lanjut Mode Offline'), findsOneWidget);
+          await tester.tap(find.text('Lanjut Mode Offline'));
+          await tester.pumpAndSettle();
+
+          expect(find.text('Halo, Dhyva'), findsOneWidget);
+        }, () => offlineClient);
+      },
+    );
   });
 
   group('Phase 2 — T2.4 Identitas Aktual, Penghapusan Angka Dummy, & Pembaruan Reaktif', () {

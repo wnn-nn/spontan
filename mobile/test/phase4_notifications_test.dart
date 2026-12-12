@@ -922,6 +922,34 @@ void main() {
       }, () => client);
     },
   );
+
+  testWidgets(
+    'T-NOTIF-FCM-ERROR-01 lastError pengingat tidak menutupi status atau pesan FCM di Status Perangkat FCM',
+    (tester) async {
+      final service = NotificationService.instance;
+      addTearDown(() {
+        service.lastError.value = null;
+        service.fcmError.value = null;
+        service.fcmToken.value = null;
+      });
+
+      service.lastError.value =
+          'Pengingat belum tersinkron. Muat ulang saat aplikasi aktif.';
+      service.fcmError.value = null;
+      service.fcmToken.value = null;
+
+      await tester.pumpWidget(const MaterialApp(home: NotificationScreen()));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Status Perangkat FCM'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining('Pengingat belum tersinkron'),
+        findsNothing,
+      );
+      expect(find.text('Muat Ulang Token FCM'), findsOneWidget);
+    },
+  );
 }
 
 class _FakeReadOnlyNotificationDb implements Database {
