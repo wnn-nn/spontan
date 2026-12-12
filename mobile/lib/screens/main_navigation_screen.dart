@@ -76,14 +76,23 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
       _sessionReady = true;
     });
 
-    unawaited(_events.refresh());
+    final token = AuthStorage.cachedToken;
+    unawaited(
+      _events.refresh().then((_) {
+        if (mounted &&
+            !_signingOut &&
+            token != null &&
+            token.isNotEmpty) {
+          return SponsorRepository.instance.refreshSavedSponsors();
+        }
+        return Future<void>.value();
+      }),
+    );
     unawaited(NotificationService.instance.requestContextualPermissionIfNeeded());
     unawaited(NotificationService.instance.syncDeviceTokenWithBackend());
     unawaited(NotificationService.instance.reconcileCachedSchedules());
-    final token = AuthStorage.cachedToken;
     if (token != null && token.isNotEmpty) {
       unawaited(ProposalRepository.instance.refreshProposalStatuses());
-      unawaited(SponsorRepository.instance.refreshSavedSponsors());
     }
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -117,7 +126,18 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
           (_) => NotificationService.instance.reconcileCachedSchedules(),
         ),
       );
-      unawaited(_events.refresh());
+      unawaited(
+        _events.refresh().then((_) {
+          final token = AuthStorage.cachedToken;
+          if (mounted &&
+              !_signingOut &&
+              token != null &&
+              token.isNotEmpty) {
+            return SponsorRepository.instance.refreshSavedSponsors();
+          }
+          return Future<void>.value();
+        }),
+      );
       unawaited(NotificationService.instance.processPendingNavigation());
     }
   }

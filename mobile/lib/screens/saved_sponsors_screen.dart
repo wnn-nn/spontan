@@ -22,7 +22,7 @@ class _SavedSponsorsScreenState extends State<SavedSponsorsScreen> {
   @override
   void initState() {
     super.initState();
-    _loadSavedSponsors();
+    _loadSavedSponsors(refreshRemote: true);
   }
 
   Future<void> _loadSavedSponsors({bool refreshRemote = false}) async {
@@ -137,12 +137,12 @@ class _SavedSponsorsScreenState extends State<SavedSponsorsScreen> {
           ? const Center(
               child: CircularProgressIndicator(color: AppColors.primary),
             )
-          : _savedList.isEmpty
-              ? _buildEmptyState()
-              : RefreshIndicator(
-                  onRefresh: () => _loadSavedSponsors(refreshRemote: true),
-                  color: AppColors.primary,
-                  child: ListView.builder(
+          : RefreshIndicator(
+              onRefresh: () => _loadSavedSponsors(refreshRemote: true),
+              color: AppColors.primary,
+              child: _savedList.isEmpty
+                  ? _buildEmptyState()
+                  : ListView.builder(
                     padding: const EdgeInsets.all(16),
                     itemCount: _savedList.length,
                     itemBuilder: (context, index) {
@@ -347,49 +347,63 @@ class _SavedSponsorsScreenState extends State<SavedSponsorsScreen> {
                       );
                     },
                   ),
-                ),
+            ),
     );
   }
 
   Widget _buildEmptyState() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: const BoxDecoration(
-                color: Color(0xFFEFF6FF),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.bookmark_border_rounded,
-                size: 48,
-                color: AppColors.primary,
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: constraints.maxHeight),
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: const BoxDecoration(
+                      color: Color(0xFFEFF6FF),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.bookmark_border_rounded,
+                      size: 48,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  const Text(
+                    'Belum Ada Sponsor Sasaran',
+                    style: TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Simpan profil sponsor dari daftar rekomendasi matching untuk ditindaklanjuti dan diajukan proposal.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: AppColors.textSecondary,
+                      height: 1.4,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  OutlinedButton.icon(
+                    onPressed: () => _loadSavedSponsors(refreshRemote: true),
+                    icon: const Icon(Icons.refresh_rounded, size: 18),
+                    label: const Text('Muat Ulang'),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 18),
-            const Text(
-              'Belum Ada Sponsor Sasaran',
-              style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.bold,
-                color: AppColors.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Simpan profil sponsor dari daftar rekomendasi matching untuk ditindaklanjuti dan diajukan proposal.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 13,
-                color: AppColors.textSecondary,
-                height: 1.4,
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );

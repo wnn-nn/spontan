@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:spontan/core/services/event_cache_scope.dart';
 import 'package:spontan/core/utils/matching_calculator.dart';
@@ -10,6 +11,7 @@ import 'package:spontan/models/sponsor_tersimpan_model.dart';
 import 'package:spontan/repositories/notification_repository.dart';
 import 'package:spontan/repositories/proposal_repository.dart';
 import 'package:spontan/repositories/sponsor_repository.dart';
+import 'package:spontan/screens/saved_sponsors_screen.dart';
 
 void main() {
   group('Modul 3: Matching Calculator Tests (PRD v1.1 §2.8 & FR-M3-02)', () {
@@ -353,5 +355,53 @@ void main() {
 
       notifRepo.resetSession(clearStorage: false);
     });
+
+    testWidgets(
+      'SavedSponsorsScreen memanggil refreshSavedSponsors saat dibuka dan menyediakan tombol Muat Ulang saat kosong',
+      (tester) async {
+        final repo = SponsorRepository.instance;
+        var fetchCount = 0;
+        var returnItems = false;
+
+        addTearDown(() {
+          repo.remoteBookmarkFetcher = null;
+          repo.resetSession();
+          EventCacheScope.reset();
+        });
+
+        repo.resetSession();
+        EventCacheScope.snapshot({'2'});
+        repo.setActiveUser('1');
+        repo.remoteBookmarkFetcher = (_) async {
+          fetchCount++;
+          if (!returnItems) return [];
+          return [
+            SponsorTersimpanModel(
+              id: '10',
+              idUser: '1',
+              idEvent: '2',
+              idSponsor: 'SPON-001',
+              catatan: 'Catatan sinkronisasi otomatis',
+              createdAt: DateTime(2026, 12, 12),
+            ),
+          ];
+        };
+
+        await tester.pumpWidget(const MaterialApp(home: SavedSponsorsScreen()));
+        await tester.pumpAndSettle();
+
+        expect(fetchCount, 1);
+        expect(find.text('Belum Ada Sponsor Sasaran'), findsOneWidget);
+        expect(find.text('Muat Ulang'), findsOneWidget);
+
+        returnItems = true;
+        await tester.tap(find.text('Muat Ulang'));
+        await tester.pumpAndSettle();
+
+        expect(fetchCount, 2);
+        expect(find.text('PT Telkom Indonesia'), findsOneWidget);
+        expect(find.text('Catatan sinkronisasi otomatis'), findsOneWidget);
+      },
+    );
   });
 }
