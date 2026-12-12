@@ -25,10 +25,13 @@ async function enqueuePoster(db, reference, delaySeconds = 0) {
   );
 }
 
+const { deleteMediaBlob, posterContentType, saveMediaBlob } = require('./mediaStorage');
+
 async function stagePoster(file) {
   const reference = 'event-posters/' + randomUUID() + file.extension;
   await enqueuePoster(pool, reference, 3600);
   try {
+    await saveMediaBlob(reference, file.buffer, posterContentType(reference));
     await mkdir(posterDirectory, { recursive: true });
     const handle = await open(path.join(posterDirectory, path.basename(reference)), 'wx');
     try { await handle.writeFile(file.buffer); } finally { await handle.close(); }
@@ -63,6 +66,7 @@ async function drainPosterCleanup() {
           continue;
         }
         await rm(path.join(posterDirectory, path.basename(reference)), { force: true });
+        await deleteMediaBlob(reference);
         await pool.query('DELETE FROM event_poster_cleanup WHERE reference = ?', [reference]);
       } catch (error) {
         await pool.query(

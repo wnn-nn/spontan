@@ -195,6 +195,9 @@ async function initDatabase() {
     await require('./migrateSavedSponsors')(connection);
     console.log('[InitDB] Tabel `sponsor_tersimpan` siap.');
 
+    await require('../services/mediaStorage').ensureMediaTable(connection);
+    console.log('[InitDB] Tabel `media_blobs` siap.');
+
     if (shouldSeedDemo()) {
       const [existing] = await connection.query('SELECT id_user FROM users WHERE email = ?', ['dhyva@student.unand.ac.id']);
       if (existing.length === 0) {

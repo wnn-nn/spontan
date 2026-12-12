@@ -18,10 +18,21 @@ router.get('/:filename', async (req, res, next) => {
     );
     if (!rows.length) return res.status(404).json({ success: false, message: 'Dokumen tidak ditemukan.' });
     res.set({ 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
-    return res.sendFile(filename, { root: proposalDirectory, dotfiles: 'deny' }, (error) => {
+    return res.sendFile(filename, { root: proposalDirectory, dotfiles: 'deny' }, async (error) => {
       if (!error) return;
       if (res.headersSent) return next(error);
-      if (error.status === 404) return res.status(404).json({ success: false, message: 'Dokumen tidak ditemukan.' });
+      if (error.status === 404 || error.statusCode === 404 || error.code === 'ENOENT') {
+        try {
+          const { loadMediaBlob } = require('../services/mediaStorage');
+          const blob = await loadMediaBlob('proposal-documents/' + filename, { cacheDir: proposalDirectory });
+          if (blob) {
+            return res.type(blob.contentType || 'application/pdf').send(blob.buffer);
+          }
+        } catch (restoreError) {
+          return next(restoreError);
+        }
+        return res.status(404).json({ success: false, message: 'Dokumen tidak ditemukan.' });
+      }
       return next(error);
     });
   } catch (error) { return next(error); }

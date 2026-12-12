@@ -4,6 +4,7 @@ const path = require('node:path');
 const multer = require('multer');
 const pool = require('../config/database');
 const { logSafeServerError } = require('../config/runtimeConfig');
+const { deleteMediaBlob, saveMediaBlob } = require('../services/mediaStorage');
 
 const maxProposalBytes = 10 * 1024 * 1024;
 const proposalDirectory = process.env.PROPOSAL_DOC_DIR
@@ -59,6 +60,7 @@ async function saveProposalDocument(file) {
     } finally {
       await handle.close();
     }
+    await saveMediaBlob(proposalReferencePrefix + name, file.buffer, 'application/pdf');
   } catch (error) {
     await removeProposalDocument(proposalReferencePrefix + name);
     throw error;
@@ -75,6 +77,7 @@ async function removeProposalDocument(reference) {
     );
     if (references.length) return;
     await rm(path.join(proposalDirectory, path.basename(reference)), { force: true });
+    await deleteMediaBlob(reference);
   } catch (error) {
     logSafeServerError('ProposalDocCleanup', error);
   }

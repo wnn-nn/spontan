@@ -20,6 +20,7 @@ const notificationRoutes = require('./routes/notificationRoutes');
 const { posterDirectory } = require('./middleware/eventPosterUpload');
 const proposalDocumentRoutes = require('./routes/proposalDocumentRoutes');
 const { drainPosterCleanup } = require('./services/posterCleanup');
+const { loadMediaBlob } = require('./services/mediaStorage');
 
 validateRuntimeConfig();
 
@@ -120,8 +121,28 @@ app.use('/api/notifications', notificationRoutes);
 app.use('/api/event-posters', express.static(posterDirectory, {
   index: false,
   redirect: false,
+  fallthrough: true,
   setHeaders: (res) => res.setHeader('X-Content-Type-Options', 'nosniff'),
 }));
+app.get('/api/event-posters/:filename', async (req, res, next) => {
+  try {
+    const filename = String(req.params.filename || '');
+    if (!/^[a-zA-Z0-9_-]+\.(png|jpe?g)$/i.test(filename)) {
+      return res.status(400).json({ success: false, message: 'Nama poster tidak valid.' });
+    }
+    const blob = await loadMediaBlob('event-posters/' + filename, { cacheDir: posterDirectory });
+    if (!blob) {
+      return res.status(404).json({ success: false, message: 'Poster tidak ditemukan.' });
+    }
+    res.set({
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'public, max-age=86400',
+    });
+    return res.type(blob.contentType).send(blob.buffer);
+  } catch (error) {
+    return next(error);
+  }
+});
 app.use('/api/proposal-documents', proposalDocumentRoutes);
 
 app.use((req, res) => {

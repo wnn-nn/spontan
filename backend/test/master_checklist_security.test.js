@@ -208,3 +208,52 @@ test('enforceHttpsForNonLocalMiddleware accepts Cloudflare HTTPS visitor and rej
     { statusCode: 200, nextCalled: true },
   );
 });
+
+test('mediaStorage splits, reassembles, and deletes multi-chunk blobs cleanly', async () => {
+  const {
+    MEDIA_CHUNK_BYTES,
+    deleteMediaBlob,
+    loadMediaBlob,
+    posterContentType,
+    saveMediaBlob,
+  } = require('../src/services/mediaStorage');
+
+  const store = new Map();
+  const mockDb = {
+    async query(sql, params = []) {
+      const normalized = sql.replace(/\s+/g, ' ').trim();
+      if (normalized.startsWith('CREATE TABLE IF NOT EXISTS media_blobs')) {
+        return [[]];
+      }
+      if (normalized.startsWith('DELETE FROM media_blobs WHERE reference = ?')) {
+        store.delete(params[0]);
+        return [{ affectedRows: 1 }];
+      }
+      if (normalized.startsWith('INSERT INTO media_blobs')) {
+        const [ref, idx, contentType, data] = params;
+        const rows = store.get(ref) || [];
+        rows.push({ chunk_index: idx, content_type: contentType, data: Buffer.from(data) });
+        store.set(ref, rows);
+        return [{ affectedRows: 1 }];
+      }
+      if (normalized.startsWith('SELECT content_type, data FROM media_blobs WHERE reference = ?')) {
+        const rows = [...(store.get(params[0]) || [])].sort((a, b) => a.chunk_index - b.chunk_index);
+        return [rows];
+      }
+      throw new Error('Unexpected SQL: ' + normalized);
+    },
+  };
+
+  const payload = Buffer.alloc(MEDIA_CHUNK_BYTES + 4096, 0x42);
+  await saveMediaBlob('event-posters/test-poster.png', payload, posterContentType('test-poster.png'), mockDb);
+  assert.equal((store.get('event-posters/test-poster.png') || []).length, 2);
+
+  const loaded = await loadMediaBlob('event-posters/test-poster.png', { db: mockDb });
+  assert.ok(loaded);
+  assert.equal(loaded.contentType, 'image/png');
+  assert.equal(Buffer.compare(loaded.buffer, payload), 0);
+
+  await deleteMediaBlob('event-posters/test-poster.png', mockDb);
+  const missing = await loadMediaBlob('event-posters/test-poster.png', { db: mockDb });
+  assert.equal(missing, null);
+});
