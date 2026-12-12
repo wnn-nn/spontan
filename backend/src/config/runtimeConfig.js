@@ -124,11 +124,35 @@ function isAllowedCleartextHost(hostname, env = process.env) {
 
 function isRequestSecure(req) {
   if (req.secure === true) return true;
-  const proto = String(req.headers['x-forwarded-proto'] || '')
-    .split(',')[0]
-    .trim()
-    .toLowerCase();
-  return proto === 'https';
+  const protoValues = String(req.headers['x-forwarded-proto'] || '')
+    .split(',')
+    .map((v) => v.trim().toLowerCase())
+    .filter(Boolean);
+  if (protoValues.includes('https')) return true;
+
+  const cfVisitor = String(req.headers['cf-visitor'] || '').trim();
+  if (cfVisitor) {
+    try {
+      const parsed = JSON.parse(cfVisitor);
+      if (String(parsed?.scheme || '').trim().toLowerCase() === 'https') {
+        return true;
+      }
+    } catch (_) {}
+  }
+
+  const forwarded = String(req.headers.forwarded || '').toLowerCase();
+  if (/;\s*proto=https\b|^proto=https\b/.test(forwarded)) return true;
+
+  if (String(req.headers['x-forwarded-ssl'] || '').trim().toLowerCase() === 'on') {
+    return true;
+  }
+  if (String(req.headers['front-end-https'] || '').trim().toLowerCase() === 'on') {
+    return true;
+  }
+  if (String(req.headers['x-forwarded-port'] || '').split(',')[0].trim() === '443') {
+    return true;
+  }
+  return false;
 }
 
 function enforceHttpsForNonLocalMiddleware(req, res, next) {

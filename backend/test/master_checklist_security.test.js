@@ -176,3 +176,35 @@ test('T-NEW-04 eventTransaction never calls release() after destroy() on uncerta
     pool.getConnection = originalGetConnection;
   }
 });
+test('enforceHttpsForNonLocalMiddleware accepts Cloudflare HTTPS visitor and rejects cleartext HTTP', () => {
+  const { EventEmitter } = require('node:events');
+  const { enforceHttpsForNonLocalMiddleware } = require('../src/config/runtimeConfig');
+
+  const runMiddleware = (headers) => {
+    const res = Object.assign(new EventEmitter(), {
+      statusCode: 200,
+      status(code) { this.statusCode = code; return this; },
+      json(body) { this.body = body; return this; },
+    });
+    let nextCalled = false;
+    enforceHttpsForNonLocalMiddleware(
+      { secure: false, headers },
+      res,
+      () => { nextCalled = true; },
+    );
+    return { statusCode: res.statusCode, nextCalled };
+  };
+
+  assert.deepEqual(
+    runMiddleware({ host: 'api.spontan.invalid', 'cf-visitor': '{"scheme":"http"}' }),
+    { statusCode: 403, nextCalled: false },
+  );
+  assert.deepEqual(
+    runMiddleware({ host: 'api.spontan.invalid', 'cf-visitor': '{"scheme":"https"}' }),
+    { statusCode: 200, nextCalled: true },
+  );
+  assert.deepEqual(
+    runMiddleware({ host: 'api.spontan.invalid', 'x-forwarded-port': '443' }),
+    { statusCode: 200, nextCalled: true },
+  );
+});
