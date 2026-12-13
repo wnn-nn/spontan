@@ -19,7 +19,6 @@ subprojects {
     if (name != "app") {
         plugins.withId("com.android.library") {
             extensions.configure<com.android.build.api.variant.LibraryAndroidComponentsExtension>("androidComponents") {
-                // Pastikan seluruh plugin Android library (mis. file_picker 8.x API 34) memakai minimal compileSdk 36.
                 finalizeDsl { android ->
                     if ((android.compileSdk ?: 0) < 36) {
                         android.compileSdk = 36

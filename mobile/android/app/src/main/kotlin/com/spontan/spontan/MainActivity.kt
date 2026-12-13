@@ -59,7 +59,6 @@ class MainActivity : FlutterActivity() {
                         else -> result.notImplemented()
                     }
                 } catch (e: Exception) {
-                    // Jangan pernah menyertakan token pada pesan error channel
                     clearEncryptedToken()
                     result.error("SECURE_STORAGE_ERROR", "Gagal mengakses penyimpanan sesi aman perangkat.", null)
                 }
@@ -141,7 +140,6 @@ class MainActivity : FlutterActivity() {
                 startActivity(intent)
                 return
             } catch (_: Exception) {
-                // Fallback ke setelan notifikasi aplikasi jika OEM menolak channel intent
             }
         }
         openAppNotificationSettings()

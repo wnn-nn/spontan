@@ -1,5 +1,3 @@
-// Export a reviewable working-tree snapshot without Git writes or user secrets.
-// Uses only Node built-ins; never reads .env, databases, or ignored build output.
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -53,7 +51,6 @@ async function main() {
     entries.push({ path: file, sha256: hash(bytes), bytes: bytes.length });
   }
   if (blocked.length) {
-    // Report positions/categories only. Do not print secret values or source lines.
     console.error(JSON.stringify({ blocked }, null, 2));
     throw new Error('Review export blocked; inspect reported paths before sharing');
   }
@@ -66,7 +63,6 @@ async function main() {
     hygiene: { method: 'path denylist + heuristic content checks; human review still required', blocked_count: 0, reviewed_categories: findings },
   };
   await fs.writeFile(path.join(stage, 'REVIEW_MANIFEST.json'), JSON.stringify(manifest, null, 2) + '\n');
-  // Verify the exported bytes, not only the live working-tree hashes.
   for (const entry of entries) {
     if (hash(await fs.readFile(path.join(stage, entry.path))) !== entry.sha256) throw new Error('Export verification failed');
   }

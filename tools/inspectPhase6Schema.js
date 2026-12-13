@@ -1,4 +1,3 @@
-// Read-only schema evidence from the existing LOCAL synthetic QA database.
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const mysql = require('../backend/node_modules/mysql2/promise');
